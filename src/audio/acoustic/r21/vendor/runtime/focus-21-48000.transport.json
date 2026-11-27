@@ -1,0 +1,1159 @@
+{
+  "schema": "bbw.dsp.journey-transport/1.1.0",
+  "kind": "design_proposal",
+  "route_id": "focus-21-pathway-example",
+  "fs": 48000,
+  "total_frames": 155520000,
+  "protected_frames": [
+    22320000,
+    26640000
+  ],
+  "prep_cycles": 15,
+  "buses": [
+    {
+      "id": "prep-practice",
+      "kind": "design_proposal",
+      "role": "preparation",
+      "start_s": 0,
+      "end_s": 840,
+      "anchor_id": null,
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 0,
+      "end_frame": 40320000
+    },
+    {
+      "id": "ecb-guide.duck-reservation",
+      "start_s": 0,
+      "end_s": 55,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 0,
+      "end_frame": 2640000
+    },
+    {
+      "id": "ecb-guide",
+      "start_s": 0,
+      "end_s": 55,
+      "bus": "voice",
+      "asset_ref": "suite.ecb.{guidance}.v2",
+      "kind": "design_proposal",
+      "start_frame": 0,
+      "end_frame": 2640000
+    },
+    {
+      "id": "ecb-practice",
+      "start_s": 55,
+      "end_s": 120,
+      "bus": "practice",
+      "asset_ref": null,
+      "kind": "design_proposal",
+      "start_frame": 2640000,
+      "end_frame": 5760000
+    },
+    {
+      "id": "technique-bowl",
+      "start_s": 120,
+      "end_s": 126,
+      "bus": "bowl",
+      "asset_ref": "app.SHORT_CHIME",
+      "kind": "design_proposal",
+      "start_frame": 5760000,
+      "end_frame": 6048000
+    },
+    {
+      "id": "technique-intro.duck-reservation",
+      "start_s": 126,
+      "end_s": 145,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 6048000,
+      "end_frame": 6960000
+    },
+    {
+      "id": "technique-intro",
+      "start_s": 126,
+      "end_s": 145,
+      "bus": "voice",
+      "asset_ref": "suite.breath.intro.4-4-6.v2",
+      "kind": "design_proposal",
+      "start_frame": 6048000,
+      "end_frame": 6960000
+    },
+    {
+      "id": "body-cue-1.duck-reservation",
+      "start_s": 145,
+      "end_s": 153,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 6960000,
+      "end_frame": 7344000
+    },
+    {
+      "id": "body-cue-1",
+      "start_s": 145,
+      "end_s": 153,
+      "bus": "voice",
+      "asset_ref": "suite.body.face.v2",
+      "kind": "design_proposal",
+      "start_frame": 6960000,
+      "end_frame": 7344000
+    },
+    {
+      "id": "group-1-cycle-1-inhale",
+      "start_s": 153,
+      "end_s": 157,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 7344000,
+      "end_frame": 7536000
+    },
+    {
+      "id": "group-1-cycle-1-hold",
+      "start_s": 157,
+      "end_s": 161,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 7536000,
+      "end_frame": 7728000
+    },
+    {
+      "id": "group-1-cycle-1-exhale",
+      "start_s": 161,
+      "end_s": 167,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 7728000,
+      "end_frame": 8016000
+    },
+    {
+      "id": "group-1-cycle-2-inhale",
+      "start_s": 167,
+      "end_s": 171,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 8016000,
+      "end_frame": 8208000
+    },
+    {
+      "id": "group-1-cycle-2-hold",
+      "start_s": 171,
+      "end_s": 175,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 8208000,
+      "end_frame": 8400000
+    },
+    {
+      "id": "group-1-cycle-2-exhale",
+      "start_s": 175,
+      "end_s": 181,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 8400000,
+      "end_frame": 8688000
+    },
+    {
+      "id": "group-1-cycle-3-inhale",
+      "start_s": 181,
+      "end_s": 185,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 8688000,
+      "end_frame": 8880000
+    },
+    {
+      "id": "group-1-cycle-3-hold",
+      "start_s": 185,
+      "end_s": 189,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 8880000,
+      "end_frame": 9072000
+    },
+    {
+      "id": "group-1-cycle-3-exhale",
+      "start_s": 189,
+      "end_s": 195,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 9072000,
+      "end_frame": 9360000
+    },
+    {
+      "id": "body-cue-2.duck-reservation",
+      "start_s": 195,
+      "end_s": 203,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 9360000,
+      "end_frame": 9744000
+    },
+    {
+      "id": "body-cue-2",
+      "start_s": 195,
+      "end_s": 203,
+      "bus": "voice",
+      "asset_ref": "suite.body.shoulders.v2",
+      "kind": "design_proposal",
+      "start_frame": 9360000,
+      "end_frame": 9744000
+    },
+    {
+      "id": "group-2-cycle-1-inhale",
+      "start_s": 203,
+      "end_s": 207,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 9744000,
+      "end_frame": 9936000
+    },
+    {
+      "id": "group-2-cycle-1-hold",
+      "start_s": 207,
+      "end_s": 211,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 9936000,
+      "end_frame": 10128000
+    },
+    {
+      "id": "group-2-cycle-1-exhale",
+      "start_s": 211,
+      "end_s": 217,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 10128000,
+      "end_frame": 10416000
+    },
+    {
+      "id": "group-2-cycle-2-inhale",
+      "start_s": 217,
+      "end_s": 221,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 10416000,
+      "end_frame": 10608000
+    },
+    {
+      "id": "group-2-cycle-2-hold",
+      "start_s": 221,
+      "end_s": 225,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 10608000,
+      "end_frame": 10800000
+    },
+    {
+      "id": "group-2-cycle-2-exhale",
+      "start_s": 225,
+      "end_s": 231,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 10800000,
+      "end_frame": 11088000
+    },
+    {
+      "id": "group-2-cycle-3-inhale",
+      "start_s": 231,
+      "end_s": 235,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 11088000,
+      "end_frame": 11280000
+    },
+    {
+      "id": "group-2-cycle-3-hold",
+      "start_s": 235,
+      "end_s": 239,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 11280000,
+      "end_frame": 11472000
+    },
+    {
+      "id": "group-2-cycle-3-exhale",
+      "start_s": 239,
+      "end_s": 245,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 11472000,
+      "end_frame": 11760000
+    },
+    {
+      "id": "body-cue-3.duck-reservation",
+      "start_s": 245,
+      "end_s": 253,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 11760000,
+      "end_frame": 12144000
+    },
+    {
+      "id": "body-cue-3",
+      "start_s": 245,
+      "end_s": 253,
+      "bus": "voice",
+      "asset_ref": "suite.body.breath.v2",
+      "kind": "design_proposal",
+      "start_frame": 11760000,
+      "end_frame": 12144000
+    },
+    {
+      "id": "group-3-cycle-1-inhale",
+      "start_s": 253,
+      "end_s": 257,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 12144000,
+      "end_frame": 12336000
+    },
+    {
+      "id": "group-3-cycle-1-hold",
+      "start_s": 257,
+      "end_s": 261,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 12336000,
+      "end_frame": 12528000
+    },
+    {
+      "id": "group-3-cycle-1-exhale",
+      "start_s": 261,
+      "end_s": 267,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 12528000,
+      "end_frame": 12816000
+    },
+    {
+      "id": "group-3-cycle-2-inhale",
+      "start_s": 267,
+      "end_s": 271,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 12816000,
+      "end_frame": 13008000
+    },
+    {
+      "id": "group-3-cycle-2-hold",
+      "start_s": 271,
+      "end_s": 275,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 13008000,
+      "end_frame": 13200000
+    },
+    {
+      "id": "group-3-cycle-2-exhale",
+      "start_s": 275,
+      "end_s": 281,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 13200000,
+      "end_frame": 13488000
+    },
+    {
+      "id": "group-3-cycle-3-inhale",
+      "start_s": 281,
+      "end_s": 285,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 13488000,
+      "end_frame": 13680000
+    },
+    {
+      "id": "group-3-cycle-3-hold",
+      "start_s": 285,
+      "end_s": 289,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 13680000,
+      "end_frame": 13872000
+    },
+    {
+      "id": "group-3-cycle-3-exhale",
+      "start_s": 289,
+      "end_s": 295,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 13872000,
+      "end_frame": 14160000
+    },
+    {
+      "id": "body-cue-4.duck-reservation",
+      "start_s": 295,
+      "end_s": 303,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 14160000,
+      "end_frame": 14544000
+    },
+    {
+      "id": "body-cue-4",
+      "start_s": 295,
+      "end_s": 303,
+      "bus": "voice",
+      "asset_ref": "suite.body.back.v2",
+      "kind": "design_proposal",
+      "start_frame": 14160000,
+      "end_frame": 14544000
+    },
+    {
+      "id": "group-4-cycle-1-inhale",
+      "start_s": 303,
+      "end_s": 307,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 14544000,
+      "end_frame": 14736000
+    },
+    {
+      "id": "group-4-cycle-1-hold",
+      "start_s": 307,
+      "end_s": 311,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 14736000,
+      "end_frame": 14928000
+    },
+    {
+      "id": "group-4-cycle-1-exhale",
+      "start_s": 311,
+      "end_s": 317,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 14928000,
+      "end_frame": 15216000
+    },
+    {
+      "id": "group-4-cycle-2-inhale",
+      "start_s": 317,
+      "end_s": 321,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 15216000,
+      "end_frame": 15408000
+    },
+    {
+      "id": "group-4-cycle-2-hold",
+      "start_s": 321,
+      "end_s": 325,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 15408000,
+      "end_frame": 15600000
+    },
+    {
+      "id": "group-4-cycle-2-exhale",
+      "start_s": 325,
+      "end_s": 331,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 15600000,
+      "end_frame": 15888000
+    },
+    {
+      "id": "group-4-cycle-3-inhale",
+      "start_s": 331,
+      "end_s": 335,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 15888000,
+      "end_frame": 16080000
+    },
+    {
+      "id": "group-4-cycle-3-hold",
+      "start_s": 335,
+      "end_s": 339,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 16080000,
+      "end_frame": 16272000
+    },
+    {
+      "id": "group-4-cycle-3-exhale",
+      "start_s": 339,
+      "end_s": 345,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 16272000,
+      "end_frame": 16560000
+    },
+    {
+      "id": "body-cue-5.duck-reservation",
+      "start_s": 345,
+      "end_s": 353,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 16560000,
+      "end_frame": 16944000
+    },
+    {
+      "id": "body-cue-5",
+      "start_s": 345,
+      "end_s": 353,
+      "bus": "voice",
+      "asset_ref": "suite.body.legs.v2",
+      "kind": "design_proposal",
+      "start_frame": 16560000,
+      "end_frame": 16944000
+    },
+    {
+      "id": "group-5-cycle-1-inhale",
+      "start_s": 353,
+      "end_s": 357,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 16944000,
+      "end_frame": 17136000
+    },
+    {
+      "id": "group-5-cycle-1-hold",
+      "start_s": 357,
+      "end_s": 361,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 17136000,
+      "end_frame": 17328000
+    },
+    {
+      "id": "group-5-cycle-1-exhale",
+      "start_s": 361,
+      "end_s": 367,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 17328000,
+      "end_frame": 17616000
+    },
+    {
+      "id": "group-5-cycle-2-inhale",
+      "start_s": 367,
+      "end_s": 371,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 17616000,
+      "end_frame": 17808000
+    },
+    {
+      "id": "group-5-cycle-2-hold",
+      "start_s": 371,
+      "end_s": 375,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 17808000,
+      "end_frame": 18000000
+    },
+    {
+      "id": "group-5-cycle-2-exhale",
+      "start_s": 375,
+      "end_s": 381,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 18000000,
+      "end_frame": 18288000
+    },
+    {
+      "id": "group-5-cycle-3-inhale",
+      "start_s": 381,
+      "end_s": 385,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.inhale",
+      "kind": "design_proposal",
+      "start_frame": 18288000,
+      "end_frame": 18480000
+    },
+    {
+      "id": "group-5-cycle-3-hold",
+      "start_s": 385,
+      "end_s": 389,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.hold",
+      "kind": "design_proposal",
+      "start_frame": 18480000,
+      "end_frame": 18672000
+    },
+    {
+      "id": "group-5-cycle-3-exhale",
+      "start_s": 389,
+      "end_s": 395,
+      "bus": "breathing_clock",
+      "asset_ref": "app.journeyNotes.exhale",
+      "kind": "design_proposal",
+      "start_frame": 18672000,
+      "end_frame": 18960000
+    },
+    {
+      "id": "unpaced-recovery",
+      "start_s": 395,
+      "end_s": 420,
+      "bus": "practice",
+      "asset_ref": null,
+      "kind": "design_proposal",
+      "start_frame": 18960000,
+      "end_frame": 20160000
+    },
+    {
+      "id": "tuning-bowl",
+      "start_s": 420,
+      "end_s": 426,
+      "bus": "bowl",
+      "asset_ref": "app.SHORT_CHIME",
+      "kind": "design_proposal",
+      "start_frame": 20160000,
+      "end_frame": 20448000
+    },
+    {
+      "id": "tuning-guide.duck-reservation",
+      "start_s": 426,
+      "end_s": 465,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 20448000,
+      "end_frame": 22320000
+    },
+    {
+      "id": "tuning-guide",
+      "start_s": 426,
+      "end_s": 465,
+      "bus": "voice",
+      "asset_ref": "suite.tuning.{guidance-or-silent}.v2",
+      "kind": "design_proposal",
+      "start_frame": 20448000,
+      "end_frame": 22320000
+    },
+    {
+      "id": "protected-humming-or-quiet",
+      "start_s": 465,
+      "end_s": 555,
+      "bus": "protected_practice",
+      "asset_ref": null,
+      "kind": "design_proposal",
+      "start_frame": 22320000,
+      "end_frame": 26640000
+    },
+    {
+      "id": "tuning-settle-after",
+      "start_s": 555,
+      "end_s": 570,
+      "bus": "practice",
+      "asset_ref": null,
+      "kind": "design_proposal",
+      "start_frame": 26640000,
+      "end_frame": 27360000
+    },
+    {
+      "id": "space-guide.duck-reservation",
+      "start_s": 570,
+      "end_s": 625,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 27360000,
+      "end_frame": 30000000
+    },
+    {
+      "id": "space-guide",
+      "start_s": 570,
+      "end_s": 625,
+      "bus": "voice",
+      "asset_ref": "suite.rebal.{guidance}.v2",
+      "kind": "design_proposal",
+      "start_frame": 27360000,
+      "end_frame": 30000000
+    },
+    {
+      "id": "space-practice",
+      "start_s": 625,
+      "end_s": 720,
+      "bus": "practice",
+      "asset_ref": null,
+      "kind": "design_proposal",
+      "start_frame": 30000000,
+      "end_frame": 34560000
+    },
+    {
+      "id": "affirmation-leadin.duck-reservation",
+      "start_s": 720,
+      "end_s": 730,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 34560000,
+      "end_frame": 35040000
+    },
+    {
+      "id": "affirmation-leadin",
+      "start_s": 720,
+      "end_s": 730,
+      "bus": "voice",
+      "asset_ref": "suite.affirmation.leadin.v2 (Guided only)",
+      "kind": "design_proposal",
+      "start_frame": 34560000,
+      "end_frame": 35040000
+    },
+    {
+      "id": "affirmation-pause",
+      "start_s": 730,
+      "end_s": 732,
+      "bus": "practice",
+      "asset_ref": null,
+      "kind": "design_proposal",
+      "start_frame": 35040000,
+      "end_frame": 35136000
+    },
+    {
+      "id": "affirmation-guide.duck-reservation",
+      "start_s": 732,
+      "end_s": 810,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 35136000,
+      "end_frame": 38880000
+    },
+    {
+      "id": "affirmation-guide",
+      "start_s": 732,
+      "end_s": 810,
+      "bus": "voice",
+      "asset_ref": "app.affirmationId(neutral)",
+      "kind": "design_proposal",
+      "start_frame": 35136000,
+      "end_frame": 38880000
+    },
+    {
+      "id": "affirmation-practice",
+      "start_s": 810,
+      "end_s": 840,
+      "bus": "practice",
+      "asset_ref": null,
+      "kind": "design_proposal",
+      "start_frame": 38880000,
+      "end_frame": 40320000
+    },
+    {
+      "id": "prep-entry",
+      "kind": "design_proposal",
+      "role": "entry",
+      "start_s": 840,
+      "end_s": 900,
+      "anchor_id": "f10.design.stable",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 40320000,
+      "end_frame": 43200000
+    },
+    {
+      "id": "entry-guide-reservation.duck-reservation",
+      "start_s": 840,
+      "end_s": 880,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 40320000,
+      "end_frame": 42240000
+    },
+    {
+      "id": "entry-guide-reservation",
+      "start_s": 840,
+      "end_s": 880,
+      "bus": "voice",
+      "asset_ref": "suite.entry.{guidance}.v2",
+      "kind": "design_proposal",
+      "start_frame": 40320000,
+      "end_frame": 42240000
+    },
+    {
+      "id": "entry-settle",
+      "start_s": 880,
+      "end_s": 900,
+      "bus": "practice",
+      "asset_ref": null,
+      "kind": "design_proposal",
+      "start_frame": 42240000,
+      "end_frame": 43200000
+    },
+    {
+      "id": "threshold-establishment",
+      "kind": "design_proposal",
+      "role": "stabilization",
+      "start_s": 900,
+      "end_s": 945,
+      "anchor_id": "f10.design.stable",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 43200000,
+      "end_frame": 45360000
+    },
+    {
+      "id": "threshold-establishment.optional-bowl",
+      "start_s": 900,
+      "end_s": 905,
+      "asset_ref": "existing approved bowl",
+      "bus": "bowl",
+      "start_frame": 43200000,
+      "end_frame": 43440000
+    },
+    {
+      "id": "threshold-establishment.voice.duck-reservation",
+      "start_s": 907,
+      "end_s": 926,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 43536000,
+      "end_frame": 44448000
+    },
+    {
+      "id": "threshold-establishment.voice",
+      "start_s": 907,
+      "end_s": 926,
+      "asset_ref": "approved destination guidance if available; otherwise quiet",
+      "bus": "voice",
+      "start_frame": 43536000,
+      "end_frame": 44448000
+    },
+    {
+      "id": "threshold-hold",
+      "kind": "design_proposal",
+      "role": "dwell",
+      "start_s": 945,
+      "end_s": 1220,
+      "anchor_id": "f10.design.stable",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 45360000,
+      "end_frame": 58560000
+    },
+    {
+      "id": "approach-expansion",
+      "kind": "design_proposal",
+      "role": "transition",
+      "start_s": 1220,
+      "end_s": 1280,
+      "anchor_id": null,
+      "edge_id": "10-to-12",
+      "bus": "acoustic",
+      "start_frame": 58560000,
+      "end_frame": 61440000
+    },
+    {
+      "id": "expansion-establishment",
+      "kind": "design_proposal",
+      "role": "stabilization",
+      "start_s": 1280,
+      "end_s": 1330,
+      "anchor_id": "f12.design.stable",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 61440000,
+      "end_frame": 63840000
+    },
+    {
+      "id": "expansion-establishment.optional-bowl",
+      "start_s": 1280,
+      "end_s": 1285,
+      "asset_ref": "existing approved bowl",
+      "bus": "bowl",
+      "start_frame": 61440000,
+      "end_frame": 61680000
+    },
+    {
+      "id": "expansion-establishment.voice.duck-reservation",
+      "start_s": 1287,
+      "end_s": 1306,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 61776000,
+      "end_frame": 62688000
+    },
+    {
+      "id": "expansion-establishment.voice",
+      "start_s": 1287,
+      "end_s": 1306,
+      "asset_ref": "approved destination guidance if available; otherwise quiet",
+      "bus": "voice",
+      "start_frame": 61776000,
+      "end_frame": 62688000
+    },
+    {
+      "id": "expansion-hold",
+      "kind": "design_proposal",
+      "role": "dwell",
+      "start_s": 1330,
+      "end_s": 1580,
+      "anchor_id": "f12.design.stable",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 63840000,
+      "end_frame": 75840000
+    },
+    {
+      "id": "approach-lower-plateau",
+      "kind": "design_proposal",
+      "role": "transition",
+      "start_s": 1580,
+      "end_s": 1640,
+      "anchor_id": null,
+      "edge_id": "12-to-15",
+      "bus": "acoustic",
+      "start_frame": 75840000,
+      "end_frame": 78720000
+    },
+    {
+      "id": "lower-plateau-establishment",
+      "kind": "design_proposal",
+      "role": "stabilization",
+      "start_s": 1640,
+      "end_s": 1700,
+      "anchor_id": "f15.design.stable",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 78720000,
+      "end_frame": 81600000
+    },
+    {
+      "id": "lower-plateau-establishment.optional-bowl",
+      "start_s": 1640,
+      "end_s": 1645,
+      "asset_ref": "existing approved bowl",
+      "bus": "bowl",
+      "start_frame": 78720000,
+      "end_frame": 78960000
+    },
+    {
+      "id": "lower-plateau-establishment.voice.duck-reservation",
+      "start_s": 1647,
+      "end_s": 1666,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 79056000,
+      "end_frame": 79968000
+    },
+    {
+      "id": "lower-plateau-establishment.voice",
+      "start_s": 1647,
+      "end_s": 1666,
+      "asset_ref": "approved destination guidance if available; otherwise quiet",
+      "bus": "voice",
+      "start_frame": 79056000,
+      "end_frame": 79968000
+    },
+    {
+      "id": "lower-plateau-hold",
+      "kind": "design_proposal",
+      "role": "dwell",
+      "start_s": 1700,
+      "end_s": 1980,
+      "anchor_id": "f15.design.stable",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 81600000,
+      "end_frame": 95040000
+    },
+    {
+      "id": "approach-focus-21",
+      "kind": "design_proposal",
+      "role": "transition",
+      "start_s": 1980,
+      "end_s": 2060,
+      "anchor_id": null,
+      "edge_id": "15-to-21",
+      "bus": "acoustic",
+      "start_frame": 95040000,
+      "end_frame": 98880000
+    },
+    {
+      "id": "focus-21-establishment",
+      "kind": "design_proposal",
+      "role": "stabilization",
+      "start_s": 2060,
+      "end_s": 2130,
+      "anchor_id": "f21.design.stable",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 98880000,
+      "end_frame": 102240000
+    },
+    {
+      "id": "focus-21-establishment.optional-bowl",
+      "start_s": 2060,
+      "end_s": 2065,
+      "asset_ref": "existing approved bowl",
+      "bus": "bowl",
+      "start_frame": 98880000,
+      "end_frame": 99120000
+    },
+    {
+      "id": "focus-21-establishment.voice.duck-reservation",
+      "start_s": 2067,
+      "end_s": 2086,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 99216000,
+      "end_frame": 100128000
+    },
+    {
+      "id": "focus-21-establishment.voice",
+      "start_s": 2067,
+      "end_s": 2086,
+      "asset_ref": "approved destination guidance if available; otherwise quiet",
+      "bus": "voice",
+      "start_frame": 99216000,
+      "end_frame": 100128000
+    },
+    {
+      "id": "focus-21-sustained-dwell",
+      "kind": "design_proposal",
+      "role": "dwell",
+      "start_s": 2130,
+      "end_s": 3060,
+      "anchor_id": "f21.design.stable",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 102240000,
+      "end_frame": 146880000
+    },
+    {
+      "id": "reorientation",
+      "kind": "design_proposal",
+      "role": "reorientation",
+      "start_s": 3060,
+      "end_s": 3080,
+      "anchor_id": "f21.design.stable",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 146880000,
+      "end_frame": 147840000
+    },
+    {
+      "id": "return-guide-1.duck-reservation",
+      "start_s": 3060,
+      "end_s": 3105,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 146880000,
+      "end_frame": 149040000
+    },
+    {
+      "id": "return-guide-1",
+      "start_s": 3060,
+      "end_s": 3105,
+      "asset_ref": "approved return slot 1",
+      "bus": "voice",
+      "start_frame": 146880000,
+      "end_frame": 149040000
+    },
+    {
+      "id": "budgeted-return",
+      "kind": "design_proposal",
+      "role": "return",
+      "start_s": 3080,
+      "end_s": 3180,
+      "anchor_id": null,
+      "edge_id": "21-to-baseline-return",
+      "bus": "acoustic",
+      "start_frame": 147840000,
+      "end_frame": 152640000
+    },
+    {
+      "id": "return-guide-2.duck-reservation",
+      "start_s": 3120,
+      "end_s": 3165,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 149760000,
+      "end_frame": 151920000
+    },
+    {
+      "id": "return-guide-2",
+      "start_s": 3120,
+      "end_s": 3165,
+      "asset_ref": "approved return slot 2",
+      "bus": "voice",
+      "start_frame": 149760000,
+      "end_frame": 151920000
+    },
+    {
+      "id": "quiet-follow-through",
+      "kind": "design_proposal",
+      "role": "quiet_return",
+      "start_s": 3180,
+      "end_s": 3225,
+      "anchor_id": "f10.design.quiet-return",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 152640000,
+      "end_frame": 154800000
+    },
+    {
+      "id": "return-guide-3.duck-reservation",
+      "start_s": 3180,
+      "end_s": 3225,
+      "policy": "Ducking keyed by actual approved speech; complete envelope by reservation end.",
+      "bus": "duck_reservation",
+      "start_frame": 152640000,
+      "end_frame": 154800000
+    },
+    {
+      "id": "return-guide-3",
+      "start_s": 3180,
+      "end_s": 3225,
+      "asset_ref": "approved return slot 3",
+      "bus": "voice",
+      "start_frame": 152640000,
+      "end_frame": 154800000
+    },
+    {
+      "id": "terminal-fade",
+      "kind": "design_proposal",
+      "role": "terminal_fade",
+      "start_s": 3225,
+      "end_s": 3240,
+      "anchor_id": "f10.design.quiet-return",
+      "edge_id": null,
+      "bus": "acoustic",
+      "start_frame": 154800000,
+      "end_frame": 155520000
+    }
+  ],
+  "audio_assets_embedded": false
+}

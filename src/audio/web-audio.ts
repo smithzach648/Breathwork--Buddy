@@ -22,6 +22,9 @@ import { APPROVED_NARRATION } from '../meditation-suite/voice-assets';
 import { normalizeMix } from '../meditation-suite/mix';
 import type {AcousticSelection} from '../meditation/acoustic-scenes';
 import type {ListenerMix} from '../meditation-suite/mix';
+import { integratedPreviewAvailable } from './acoustic/r21/feature';
+import { IntegratedPreview } from './acoustic/r21/preview';
+import type { PreviewState } from './acoustic/r21/protocol';
 interface Track {
     softHold?:boolean;
     softScale?:number;
@@ -35,6 +38,7 @@ interface Track {
     end: number;
 }
 export interface AudioDiagnostics {
+    integratedPreview?: PreviewState;
     signalLevel?:number;
     acoustic?:ReturnType<JourneyAudio['diagnostics']>;
     journey?: ReturnType<JourneyAudio['diagnostics']>;
@@ -73,15 +77,42 @@ export class BrowserAudio implements SessionAudio {
     private acousticStageId?:string;
     private sessionMixOverride?:ListenerMix;
     private mediaInput?: AudioNode;
+    private legacyInput?: GainNode;
+    private integratedPreview = integratedPreviewAvailable ? new IntegratedPreview(() => this.notify()) : undefined;
     private narrationPreview?:AudioBufferSourceNode;
     private narrationPreviewGeneration=0;
     private practiceResumeNatural=false;
     constructor(private clock: Clock, private preferences: Preferences, private createContext = () => new AudioContext(), private fetcher: typeof fetch = (...args) => fetch(...args)) { this.signals = new MeditationSignals(clock,()=>this.environmentPort(),preferences,()=>this.load('signals.bowl')); this.journeys = new JourneyAudio(clock,()=>this.environmentPort(),(id,sha)=>this.load(id,sha),()=>this.notify()); }
     /** Independent stereo-capable buses connect before this shared Master gain. */
-    environmentPort(): AudioEnvironmentPort | undefined { return this.context && this.buses.master ? { context: this.context, input: this.buses.master, mediaInput: this.mediaInput } : undefined; }
+    environmentPort(): AudioEnvironmentPort | undefined { return this.context && this.buses.master ? { context: this.context, input: this.legacyInput ?? this.buses.master, mediaInput: this.mediaInput } : undefined; }
     subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
     private notify() { this.listeners.forEach(listener => listener()); }
-    diagnostics(): AudioDiagnostics { return { signalLevel:this.signals.currentLevel(),scheduled: this.scheduled, skipped: this.skipped, failures: [...this.failures], playing: this.tracks.size, state: this.context?.state || 'not initialized', ...(this.journeySession ? {journey:this.journeys.diagnostics()}: {}),...(this.acousticSession?{acoustic:this.journeys.diagnostics()}:{}) }; }
+    diagnostics(): AudioDiagnostics { return { signalLevel:this.signals.currentLevel(),scheduled: this.scheduled, skipped: this.skipped, failures: [...this.failures], playing: this.tracks.size, state: this.context?.state || 'not initialized', ...(this.journeySession ? {journey:this.journeys.diagnostics()}: {}),...(this.acousticSession?{acoustic:this.journeys.diagnostics()}:{}),...(this.integratedPreview ? {integratedPreview:this.integratedPreview.state} : {}) }; }
+    startIntegratedPreview() {
+        if (this.active || !this.integratedPreview) return;
+        return this.integratedPreview.start(async () => {
+            await this.unlock(false);
+            const context = this.context, master = this.buses.master, legacy = this.legacyInput;
+            if (!context || !master || !legacy) return;
+            return { context, master, claim: () => {
+                legacy.gain.value = 0;
+                if (this.mediaInput) {
+                    master.disconnect(this.mediaInput);
+                    master.connect(context.destination);
+                }
+                return () => {
+                    if (this.mediaInput) {
+                        master.disconnect(context.destination);
+                        master.connect(this.mediaInput);
+                    }
+                    legacy.gain.value = 1;
+                };
+            } };
+        });
+    }
+    stopIntegratedPreview(immediate = false) { this.integratedPreview?.stop(immediate); }
+    interruptIntegratedPreview() { this.integratedPreview?.interrupt(); }
+    setIntegratedPreviewLevel(level: number) { this.integratedPreview?.setLevel(level); }
     /** Call directly in a user gesture; readiness is resolved before the session clock starts. */
     async unlock(preload=true) {
         try {
@@ -89,9 +120,13 @@ export class BrowserAudio implements SessionAudio {
                 this.context = this.createContext();
                 this.buses.master = this.context.createGain();
                 if(typeof this.context.createWaveShaper === 'function'){this.mediaInput=createOutput(this.context);this.buses.master.connect(this.mediaInput);}else this.buses.master.connect(this.context.destination);
+                if (this.integratedPreview) {
+                    this.legacyInput = this.context.createGain();
+                    this.legacyInput.connect(this.buses.master);
+                }
                 for (const bus of ['voice', 'breath'] as const) {
                     this.buses[bus] = this.context.createGain();
-                    this.buses[bus]!.connect(this.buses.master);
+                    this.buses[bus]!.connect(this.legacyInput ?? this.buses.master);
                 }
                 this.setPreferences(this.preferences);
                 this.context.addEventListener('statechange', () => {
@@ -101,7 +136,7 @@ export class BrowserAudio implements SessionAudio {
                         if (scope && !this.active?.started)
                             this.enter({ ...scope, resuming: this.clock.now() - scope.start > 250 });
                     }
-                    else { this.stopPracticeTonePreview();this.stopNarrationPreview();this.stopTracks(); this.signals.stop(); this.journeys.suspend(); if (this.active) this.active = { ...this.active, epoch: ++this.epoch, started: false }; }
+                    else { this.interruptIntegratedPreview();this.stopPracticeTonePreview();this.stopNarrationPreview();this.stopTracks(); this.signals.stop(); this.journeys.suspend(); if (this.active) this.active = { ...this.active, epoch: ++this.epoch, started: false }; }
                     this.notify();
                 });
             }
@@ -183,6 +218,7 @@ export class BrowserAudio implements SessionAudio {
         return loading;
     }
     beginSession(snapshot: PracticeSnapshot, start: number, sessionId: string) {
+        this.stopIntegratedPreview(true);
         this.stopPracticeTonePreview();this.snapshot=snapshot;this.practiceLiveMode=undefined;this.recoverySoundOverride=undefined;
         this.practiceResumeNatural=false;
         this.acousticSession=undefined;this.acousticStageId=undefined;this.sessionMixOverride=undefined;

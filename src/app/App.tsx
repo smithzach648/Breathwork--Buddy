@@ -19,6 +19,9 @@ import { routineRepository } from '../routines/repository';
 import { Meditation } from '../features/meditation/Meditation';
 import type { PracticeConfig } from '../session/config';
 import { Meditate } from '../features/meditation-suite/Meditate';
+import { IntegratedPreview } from '../features/meditation-suite/IntegratedPreview';
+import { integratedPreviewAvailable } from '../audio/acoustic/r21/feature';
+import { previewActive } from '../audio/acoustic/r21/protocol';
 import {Icon} from '../components/Icon';
 import {PracticeLibrary} from '../features/library/PracticeLibrary';
 import {readLibrary,saveLibrary,type PracticeCard,type Category,type LibraryState} from '../features/library/catalog';
@@ -76,7 +79,7 @@ export function App({ runtime: providedRuntime }: {
         const visible = () => runtime.visibilityChanged(document.visibilityState === 'visible');
         document.addEventListener('visibilitychange', visible);
         visible();
-        return () => { document.removeEventListener('visibilitychange', visible); runtime.cancelStart(); runtime.engine.stop(); runtime.background?.dispose(); runtime.noise?.dispose(); runtime.binaural?.dispose(); };
+        return () => { document.removeEventListener('visibilitychange', visible); runtime.audio.stopIntegratedPreview?.(true); runtime.cancelStart(); runtime.engine.stop(); runtime.background?.dispose(); runtime.noise?.dispose(); runtime.binaural?.dispose(); };
     }, [runtime]);
     useEffect(()=>{const change=()=>{navigationVersion.current++;runtime.stopNoisePreview();setRoutinesOpen(false);setBuilderOpen(false);setDesignerOpen(false);setReflection(undefined);if(location.hash==='#history')setReflectTab('history');if(location.hash==='#journal')setReflectTab('journal');setPage(pages.find(name=>`#${name.toLowerCase()}`===location.hash)||'Home');};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[runtime]);
     useEffect(() => {
@@ -109,7 +112,7 @@ export function App({ runtime: providedRuntime }: {
         window.scrollTo({ top: 0, behavior: 'instant' });
     }
     async function update() {
-        if (runtime.getState().starting || !canActivateUpdate(runtime.engine.getState().status))
+        if (runtime.getState().starting || previewActive(runtime.getState().audio.integratedPreview) || !canActivateUpdate(runtime.engine.getState().status))
             return;
         try {
             await updateServiceWorker(true);
@@ -151,12 +154,14 @@ export function App({ runtime: providedRuntime }: {
     <main id="content" tabIndex={-1} className={showMini?'with-mini':undefined}>
       {error && <p role="alert" className="notice">{error}</p>}
       {practiceState.saveError && <div role="alert" className="notice">{practiceState.saveError} <button onClick={() => runtime.retrySaving()}>Retry saving</button></div>}
-      {needRefresh && <div className="notice" role="status">{practiceState.starting || practiceState.session.status === 'running' ? 'An update is ready. Finish or stop your practice to update.' : <>A new version is ready. <button onClick={() => void update()}>Update app</button></>}</div>}
+      {needRefresh && <div className="notice" role="status">{practiceState.starting || practiceState.session.status === 'running' ? 'An update is ready. Finish or stop your practice to update.' : previewActive(practiceState.audio.integratedPreview) ? 'An update is ready. Stop the preview to update.' : <>A new version is ready. <button onClick={() => void update()}>Update app</button></>}</div>}
       {designerOpen?<RoutineDesigner key={selectedTemplate??'custom'} template={selectedTemplate} runtime={runtime} preferences={prefs} onPreferencesChange={saveSettings} onBack={()=>{navigate('Practices');setCategory('routine');}} onSaved={()=>navigate('Saved')} onStart={startDesigned}/>:builderOpen?<SimpleRoutineBuilder preferences={prefs} onSaved={()=>navigate('Saved')} onBack={()=>navigate('Saved')}/>:routinesOpen ? <Routines preferences={prefs} runtime={runtime} onStart={startRoutine} onBack={() => navigate('Saved')} /> : <>
       {page === 'Home' && <Home last={library.last} onOpen={openCard} onCategory={chooseCategory} onWrite={()=>writeReflection()}/>}
       {page==='Practices'&&<PracticeLibrary category={category} onCategory={setCategory} favorites={library.favorites} onFavorite={favorite} onOpen={openCard} onBuild={()=>openDesigner()}/>}
       {page==='Saved'&&<><PracticeLibrary saved category="all" onCategory={setCategory} favorites={library.favorites} onFavorite={favorite} onOpen={openCard} onBuild={()=>openDesigner()}/><QuickRoutines onOpen={()=>setRoutinesOpen(true)} onStart={startRoutine}/></>}
       {['Practice','Meditate','Meditation'].includes(page)&&!active&&!practiceState.session.result&&<button className="back" onClick={()=>navigate('Practices')}><Icon name="back" size={16}/>All practices</button>}
+      {integratedPreviewAvailable && page === 'Meditate' && ready && !active && !practiceState.starting &&
+          practiceState.audio.integratedPreview && <IntegratedPreview runtime={runtime} state={practiceState.audio.integratedPreview} />}
       {(page==='Meditate'||page==='Practice'&&practiceState.session.snapshot?.config.kind==='meditation-journey')&&(ready?<Meditate key={selectedJourney??'journeys'} initialJourney={selectedJourney} runtime={runtime} state={practiceState} onTimer={openMeditation} preferences={prefs} onPreferencesChange={saveSettings} onReflect={writeReflection}/>:<p role="status">Loading your saved settings…</p>)}
       {page === 'Practice' && practiceState.session.snapshot?.config.kind!=='meditation-journey' && (ready?<Practice key={selectedPreset} initialPreset={selectedPreset} runtime={runtime} state={practiceState} onDone={() => navigate('Home')} onRoutines={() => {navigate('Saved');setRoutinesOpen(true);}} onMeditation={openMeditation} preferences={prefs} onPreferencesChange={saveSettings} onReflect={writeReflection}/>:<p role="status">Loading your saved settings…</p>)}
       {page === 'Meditation' && !ready && <p role="status">Loading your saved settings…</p>}

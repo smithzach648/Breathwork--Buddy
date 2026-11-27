@@ -3,10 +3,22 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 const base = '/Breathwork--Buddy/';
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   base,
   plugins: [
     react(),
+    {
+      name: 'r21-local-preview-assets',
+      resolveId(id) {
+        if (id === 'virtual:r21-preview-assets') return '\0' + id;
+      },
+      load(id) {
+        if (id !== '\0virtual:r21-preview-assets') return;
+        if (mode === 'r21-preview' || mode === 'r21-qa')
+          return 'export { sealedAssets, workletUrl } from "/src/audio/acoustic/r21/assets.ts";';
+        return 'throw new Error("Integrated audio is unavailable in this build.");';
+      },
+    },
     VitePWA({
       scope: base,
       registerType: 'prompt',
@@ -41,4 +53,4 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
   },
-});
+}));
