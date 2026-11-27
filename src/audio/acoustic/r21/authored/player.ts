@@ -1,10 +1,12 @@
 import { supportedRate, verifySealedLaunch } from '../launch';
 import { validateCheckpoint, type VerifiedLaunch } from '../vendor/runtime/checked_renderer.mjs';
 import { authoredProcessor, rendererVersion, transportVersion, verifyAuthoredScore, type AuthoredLaunch } from './contract';
-import type { AuthoredCheckpoint, ClockPosition, Trace } from './clock';
+import type { AuthoredCheckpoint, ClockPosition, Outcome, Trace } from './clock';
 import type { AuthoredCommand, AuthoredCommandName, AuthoredEvent, AuthoredRequest, AuthoredStatus } from './protocol';
 import { authoredResult, saveAuthoredEvaluation, type AuthoredResult, type EvaluationMix } from './result';
 import type { MixLevels } from './mix-config';
+import { permitFocus } from '../../../../features/focus-practice/catalog';
+import type { FocusResult } from '../../../../features/focus-practice/history';
 
 export interface IntegratedOutput {
     context: AudioContext;
@@ -35,7 +37,7 @@ const idle: AuthoredStatus = { status: 'idle', eligibleEvents: 0, cancelledEvent
 export class AuthoredPlayer {
     state: AuthoredStatus = idle;
     private session?: Session;
-    private pending?: AuthoredResult;
+    private pending?: AuthoredResult | FocusResult;
     private modules = new WeakMap<AudioContext, Promise<void>>();
     constructor(private readonly changed: () => void,
         private readonly persist = saveAuthoredEvaluation, private readonly diagnostic: (entry: Trace) => void = () => {}) {}
@@ -65,8 +67,10 @@ export class AuthoredPlayer {
         return true;
     }
     private failed(session: Session, error: unknown) {
-        if (this.release(session)) this.update({ status: 'failed', resumeAvailable: false, recovering: false,
+        if (!this.release(session)) return;
+        this.update({ status: 'failed', resumeAvailable: false, recovering: false,
             problem: error instanceof Error ? error.message : 'Authored playback is unavailable.' });
+        this.recordInterruptedFocus(session);
     }
     private position(session: Session, position: ClockPosition) {
         if (!session.launch || !Number.isSafeInteger(position.frame) ||
@@ -90,9 +94,10 @@ export class AuthoredPlayer {
         const session: Session = { request: structuredClone(request), eligible: 0, cancelled: 0 };
         this.session = session;
         this.state = idle;
-        this.update({ status: 'preparing', mixMode: request.mix?.mode });
+        this.update({ status: 'preparing', mixMode: request.mix?.mode, ...(request.focus ? { scope: 'focus-practice' } : {}) });
         session.deadline = setTimeout(() => this.failed(session, new Error('Authored audio preparation timed out.')), 10000);
         try {
+            if (request.focus) permitFocus(session.request);
             const output = await unlock();
             if (this.session !== session) return;
             if (output?.context.state !== 'running') throw new Error('Unlock audio to start the authored evaluation.');
@@ -130,7 +135,10 @@ export class AuthoredPlayer {
                 session.preload = undefined;
                 session.orchestration = { version: preloaded.mix.version, selection: preloaded.mix.selection,
                     loadedAssets: preloaded.mix.assets.map(asset => asset.id) };
-                this.update({ missingAssets: preloaded.missing });
+                this.update({ missingAssets: preloaded.missing, ...(request.focus ? {
+                    preparationVoice: session.orchestration.loadedAssets.some(id => id.startsWith('suite.body.')) ?
+                        'shared-partial' : 'acoustic-only',
+                } : {}) });
             }
             const node = new AudioWorkletNode(context, authoredProcessor, { numberOfInputs: 0, outputChannelCount: [2] });
             session.node = node;
@@ -193,7 +201,9 @@ export class AuthoredPlayer {
             if (this.state.status !== 'ready' && !session.startedAt) throw new Error('The authored journey never started.');
             this.release(session);
             this.update({ ...next, status: data.outcome, resumeAvailable: false });
-            if (session.request.recordEvaluation && session.request.mix?.mode !== 'fixture') {
+            if (session.request.focus) {
+                this.recordFocus(session, data.position, data.outcome);
+            } else if (session.request.recordEvaluation && session.request.mix?.mode !== 'fixture') {
                 this.pending = authoredResult(session.id!, session.startedAt!, session.launch!, data.position, data.outcome, session.orchestration);
                 void this.retrySave();
             }
@@ -235,6 +245,10 @@ export class AuthoredPlayer {
         }
         if (this.state.status === 'preparing' || this.state.recovering ||
             (this.state.status === 'ready' && !this.state.position?.frame)) {
+            if (session.request.focus && this.state.recovering) {
+                this.loseInterruption(session);
+                return;
+            }
             this.leave();
             return;
         }
@@ -276,25 +290,42 @@ export class AuthoredPlayer {
         if (session && this.state.recovering) this.loseInterruption(session);
     }
     private loseInterruption(session: Session) {
-        if (this.release(session)) this.update({ status: 'interrupted', recovering: false, resumeAvailable: false,
-            problem: 'Exact audio state could not be recovered. Restart from the beginning or end this evaluation.' });
+        if (!this.release(session)) return;
+        this.update({ status: 'interrupted', recovering: false, resumeAvailable: false,
+            problem: 'Exact audio state could not be recovered. Start again when ready or end this session.' });
+        this.recordInterruptedFocus(session);
     }
     leave() {
         const session = this.session;
-        if (session && this.release(session)) this.update({ ...idle, launch: undefined, position: undefined, problem: undefined,
-            mixMode: undefined, missingAssets: undefined,
-            resumeAvailable: false, recovering: false });
+        if (!session || !this.release(session)) return;
+        this.recordInterruptedFocus(session);
+        this.update({ ...idle, launch: undefined, position: undefined, problem: undefined, scope: undefined,
+            mixMode: undefined, missingAssets: undefined, preparationVoice: undefined, resumeAvailable: false, recovering: false });
+    }
+    private recordInterruptedFocus(session: Session) {
+        if (session.request.focus && this.state.position?.frame)
+            this.recordFocus(session, this.state.position, 'ended-early');
+    }
+    private recordFocus(session: Session, position: ClockPosition, outcome: Outcome) {
+        if (!session.id || !session.startedAt || !session.launch || !session.orchestration || !session.request.focus) return;
+        this.update({ savePending: true });
+        void import('../../../../features/focus-practice/history').then(({ focusResult }) => {
+            this.pending = focusResult(session.id!, session.startedAt!, session.launch!, position, outcome, session.orchestration!, session.request.focus!);
+            this.update({ savePending: false });
+            return this.retrySave();
+        }).catch(() => this.update({ savePending: false, saved: false, problem: 'The Focus Practice session could not be recorded.' }));
     }
     async retrySave() {
         const result = this.pending;
         if (!result || this.state.savePending) return;
         this.update({ savePending: true, problem: undefined });
         try {
-            await this.persist(result);
+            if (result.scope === 'focus-practice') await (await import('../../../../features/focus-practice/history')).saveFocusResult(result);
+            else await this.persist(result);
             this.pending = undefined;
             this.update({ savePending: false, saved: true });
         } catch {
-            this.update({ savePending: false, saved: false, problem: 'The evaluation record was not saved. Retry when ready.' });
+            this.update({ savePending: false, saved: false, problem: 'The session record was not saved. Retry when ready.' });
         }
     }
 }

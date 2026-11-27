@@ -2,6 +2,7 @@ import type { TimingOptions, AuthoredLaunch } from './contract';
 import type { AuthoredCheckpoint, ClockNotice, ClockPosition, Trace } from './clock';
 import type { MixLevels, MixSelection } from './mix-config';
 import type { PreparedMix } from './orchestration';
+import type { FocusSetup } from '../../../../features/focus-practice/catalog';
 
 export interface AuthoredRequest {
     templateId: string;
@@ -9,6 +10,7 @@ export interface AuthoredRequest {
     bed: number;
     recordEvaluation: boolean;
     mix?: MixSelection;
+    focus?: FocusSetup;
 }
 export interface DiagnosticCapture {
     length: number;
@@ -16,6 +18,8 @@ export interface DiagnosticCapture {
     timingClock?: SharedArrayBuffer;
     buses?: boolean;
     audit?: boolean;
+    auditionFromCheckpoint?: boolean;
+    timingOnly?: boolean;
     stopFrame?: number;
 }
 export type AuthoredCommandName = 'start' | 'pause' | 'resume' | 'stop' | 'natural' | 'interrupt' | 'dispose';
@@ -38,6 +42,8 @@ export interface AuthoredStatus {
     problem?: string;
     missingAssets?: readonly string[];
     mixMode?: MixSelection['mode'];
+    scope?: 'focus-practice';
+    preparationVoice?: 'shared-partial' | 'acoustic-only';
     saved?: boolean;
     savePending?: boolean;
 }

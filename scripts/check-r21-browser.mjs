@@ -13,11 +13,13 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = resolve(process.argv[2] ?? '../tmp/phase-5b');
 const verifyRegistry = process.argv.includes('--registry');
 const verifyAuthored = process.argv.includes('--authored');
-const verifyCombined = process.argv.includes('--combined') || process.argv.includes('--sustained');
+const narrate = process.argv.includes('--narration-only');
+const verifyCombined = process.argv.includes('--combined') || process.argv.includes('--sustained') || narrate;
 const sustained = process.argv.includes('--sustained');
 const complete = sustained && process.argv.includes('--complete');
 const timingOnly = verifyCombined && process.argv.includes('--timing-only');
 const appOnly = verifyCombined && process.argv.includes('--app-only');
+const focusApp = process.argv.includes('--focus-app');
 const executable = process.env.BBW_CHROMIUM ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const base = '/Breathwork--Buddy/';
 const name = 'breathward-integrated-acoustic-r21';
@@ -368,9 +370,12 @@ try {
         await cdp.send('Page.navigate', { url });
         await eventually(() => evaluate(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`).catch(() => false));
     };
-    if (verifyCombined) {
+    if (focusApp) {
+        const { checkFocusApp } = await import('./check-focus-browser.mjs');
+        await checkFocusApp({ scratch, preview, cdp, evaluate, navigate, eventually, result });
+    } else if (verifyCombined) {
         await checkCombinedBrowser({ scratch, root, qa, preview, cdp, evaluate, call, navigate, eventually, result,
-            sustained, complete, timingOnly, appOnly });
+            sustained, complete, timingOnly, appOnly, narrate });
     } else if (verifyAuthored) {
         await checkAuthoredBrowser({ scratch, root, qa, preview, cdp, evaluate, call, navigate, eventually, result });
     } else {
@@ -581,7 +586,9 @@ try {
 } finally {
     const rateSuffix = ['44100', '48000'].includes(process.env.BBW_SUSTAIN_RATE) ? '-' + process.env.BBW_SUSTAIN_RATE : '';
     const name = sustained ? (complete ? 'complete' : 'sustained') + rateSuffix + '-validation.json' :
-        timingOnly ? 'combined-timing-validation.json' : appOnly ? 'combined-app-validation.json' :
+        focusApp ? 'focus-app-validation.json' : narrate ?
+            process.env.BBW_NARRATION_CASES === 'bed-reference' ? 'narration-bed-reference-validation.json' : 'narration-validation.json' :
+            timingOnly ? 'combined-timing-validation.json' : appOnly ? 'combined-app-validation.json' :
             verifyCombined ? 'combined-validation.json' : 'browser-validation.json';
     await writeFile(join(scratch, name), JSON.stringify(result, null, 2) + '\n');
     cdp?.close();
@@ -590,4 +597,4 @@ try {
     preview.server.close();
 }
 if (sustained) assert(result.sustainedPass, 'Sustained authored playback did not clear its checks');
-else if (!appOnly) assert(result.performancePass, 'Native callback timing did not clear the R2.1 gate');
+else if (!appOnly && !focusApp) assert(result.performancePass, 'Native callback timing did not clear the R2.1 gate');

@@ -32,6 +32,8 @@ import {SimpleRoutineBuilder} from '../features/routines/SimpleRoutineBuilder';
 import type {PatternId} from '../session/config';
 import type {JourneyId} from '../meditation-suite/model';
 import {formatDuration} from '../shared/format';
+import { FocusHistory, FocusPractice, focusVisible } from '../features/focus-practice/FocusPractice';
+const focusNavigationNotice = 'Stop Focus Practice before leaving this page.';
 export function App({ runtime: providedRuntime }: {
     runtime?: PracticeRuntime;
 } = {}) {
@@ -83,7 +85,15 @@ export function App({ runtime: providedRuntime }: {
         visible();
         return () => { document.removeEventListener('visibilitychange', visible); runtime.audio.leaveAuthored?.(); runtime.audio.stopIntegratedPreview?.(true); runtime.cancelStart(); runtime.engine.stop(); runtime.background?.dispose(); runtime.noise?.dispose(); runtime.binaural?.dispose(); };
     }, [runtime]);
-    useEffect(()=>{const change=()=>{navigationVersion.current++;runtime.audio.leaveAuthored?.();runtime.stopNoisePreview();setRoutinesOpen(false);setBuilderOpen(false);setDesignerOpen(false);setReflection(undefined);if(location.hash==='#history')setReflectTab('history');if(location.hash==='#journal')setReflectTab('journal');setPage(pages.find(name=>`#${name.toLowerCase()}`===location.hash)||'Home');};window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[runtime]);
+    useEffect(()=>{const change=()=>{
+        const authored=runtime.getState().audio.authored;
+        if(integratedPreviewAvailable && authored?.scope==='focus-practice' && authoredActive(authored)){
+            history.replaceState(null,'','#meditate');
+            setError(focusNavigationNotice);
+            return;
+        }
+        navigationVersion.current++;runtime.audio.leaveAuthored?.();runtime.stopNoisePreview();setRoutinesOpen(false);setBuilderOpen(false);setDesignerOpen(false);setReflection(undefined);if(location.hash==='#history')setReflectTab('history');if(location.hash==='#journal')setReflectTab('journal');setPage(pages.find(name=>`#${name.toLowerCase()}`===location.hash)||'Home');
+    };window.addEventListener('hashchange',change);return()=>window.removeEventListener('hashchange',change);},[runtime]);
     useEffect(() => {
         const media = matchMedia('(prefers-color-scheme: dark)');
         const apply = () => {
@@ -102,6 +112,12 @@ export function App({ runtime: providedRuntime }: {
     }
     function changeTheme(theme: Theme) { saveSettings({ ...latestPrefs.current, theme }); }
     function navigate(destination: Page) {
+        const authored = runtime.getState().audio.authored;
+        if (integratedPreviewAvailable && authored?.scope === 'focus-practice' && authoredActive(authored)) {
+            if (destination !== 'Meditate') setError(focusNavigationNotice);
+            return;
+        }
+        if (integratedPreviewAvailable) setError(current => current === focusNavigationNotice ? '' : current);
         navigationVersion.current++;
         runtime.audio.leaveAuthored?.();
         runtime.stopNoisePreview();
@@ -153,29 +169,34 @@ export function App({ runtime: providedRuntime }: {
     const active=practiceState.starting||practiceState.session.status==='running';
     const showMini=active&&page!==activePage&&!(page==='Practice'&&activePage==='Meditate');
     const reflectPage=['Reflect','Journal','History'].includes(page);
+    const focusActive = integratedPreviewAvailable && practiceState.audio.authored?.scope === 'focus-practice' &&
+        authoredActive(practiceState.audio.authored);
     return <div className="shell app-shell">
     <a className="skip" href="#content">Skip to content</a>
     <header className="topbar"><button className="brand wordmark" onClick={() => navigate('Home')} aria-label="Breathward home"><Icon name="leaf" size={25}/>breathward</button><div className="topbar-actions"><SessionSoundControls preferences={prefs} onChange={saveSettings} runtime={runtime} state={practiceState}/><button className="icon-button" aria-label="Settings" onClick={()=>{settingsReturn.current=page==='Settings'?'Home':page;navigate('Settings');}}><Icon name="settings" size={19}/></button></div></header>
     <main id="content" tabIndex={-1} className={showMini?'with-mini':undefined}>
-      {error && <p role="alert" className="notice">{error}</p>}
+      {error && (!integratedPreviewAvailable || error !== focusNavigationNotice || focusActive) && <p role="alert" className="notice">{error}</p>}
       {practiceState.saveError && <div role="alert" className="notice">{practiceState.saveError} <button onClick={() => runtime.retrySaving()}>Retry saving</button></div>}
-      {needRefresh && <div className="notice" role="status">{practiceState.starting || practiceState.session.status === 'running' ? 'An update is ready. Finish or stop your practice to update.' : authoredActive(practiceState.audio.authored) || practiceState.audio.authored?.savePending ? 'An update is ready. Finish or stop the authored evaluation to update.' : previewActive(practiceState.audio.integratedPreview) ? 'An update is ready. Stop the preview to update.' : <>A new version is ready. <button onClick={() => void update()}>Update app</button></>}</div>}
+      {needRefresh && <div className="notice" role="status">{practiceState.starting || practiceState.session.status === 'running' ? 'An update is ready. Finish or stop your practice to update.' : authoredActive(practiceState.audio.authored) || practiceState.audio.authored?.savePending ? (integratedPreviewAvailable && practiceState.audio.authored?.scope === 'focus-practice' ? 'An update is ready. Finish or stop Focus Practice to update.' : 'An update is ready. Finish or stop the authored evaluation to update.') : previewActive(practiceState.audio.integratedPreview) ? 'An update is ready. Stop the preview to update.' : <>A new version is ready. <button onClick={() => void update()}>Update app</button></>}</div>}
       {designerOpen?<RoutineDesigner key={selectedTemplate??'custom'} template={selectedTemplate} runtime={runtime} preferences={prefs} onPreferencesChange={saveSettings} onBack={()=>{navigate('Practices');setCategory('routine');}} onSaved={()=>navigate('Saved')} onStart={startDesigned}/>:builderOpen?<SimpleRoutineBuilder preferences={prefs} onSaved={()=>navigate('Saved')} onBack={()=>navigate('Saved')}/>:routinesOpen ? <Routines preferences={prefs} runtime={runtime} onStart={startRoutine} onBack={() => navigate('Saved')} /> : <>
       {page === 'Home' && <Home last={library.last} onOpen={openCard} onCategory={chooseCategory} onWrite={()=>writeReflection()}/>}
       {page==='Practices'&&<PracticeLibrary category={category} onCategory={setCategory} favorites={library.favorites} onFavorite={favorite} onOpen={openCard} onBuild={()=>openDesigner()}/>}
       {page==='Saved'&&<><PracticeLibrary saved category="all" onCategory={setCategory} favorites={library.favorites} onFavorite={favorite} onOpen={openCard} onBuild={()=>openDesigner()}/><QuickRoutines onOpen={()=>setRoutinesOpen(true)} onStart={startRoutine}/></>}
       {['Practice','Meditate','Meditation'].includes(page)&&!active&&!practiceState.session.result&&<button className="back" onClick={()=>navigate('Practices')}><Icon name="back" size={16}/>All practices</button>}
-      {integratedPreviewAvailable && page === 'Meditate' && ready && !active && !practiceState.starting &&
+      {integratedPreviewAvailable && focusVisible && page === 'Meditate' && ready && !active && practiceState.audio.authored &&
+        <FocusPractice runtime={runtime} state={practiceState.audio.authored} blocked={previewActive(practiceState.audio.integratedPreview)} />}
+      {!focusActive && (page==='Meditate'||page==='Practice'&&practiceState.session.snapshot?.config.kind==='meditation-journey')&&(ready?<Meditate key={selectedJourney??'journeys'} initialJourney={selectedJourney} runtime={runtime} state={practiceState} onTimer={openMeditation} preferences={prefs} onPreferencesChange={saveSettings} onReflect={writeReflection}/>:<p role="status">Loading your saved settings…</p>)}
+      {integratedPreviewAvailable && page === 'Meditate' && ready && !active && !focusActive &&
           practiceState.audio.integratedPreview && <IntegratedPreview runtime={runtime} state={practiceState.audio.integratedPreview}
             blocked={authoredActive(practiceState.audio.authored)} />}
-      {integratedPreviewAvailable && page === 'Meditate' && ready && !active && !practiceState.starting &&
+      {integratedPreviewAvailable && page === 'Meditate' && ready && !active && !focusActive &&
           practiceState.audio.authored && <AuthoredEvaluation runtime={runtime} state={practiceState.audio.authored}
             blocked={previewActive(practiceState.audio.integratedPreview)} />}
-      {(page==='Meditate'||page==='Practice'&&practiceState.session.snapshot?.config.kind==='meditation-journey')&&(ready?<Meditate key={selectedJourney??'journeys'} initialJourney={selectedJourney} runtime={runtime} state={practiceState} onTimer={openMeditation} preferences={prefs} onPreferencesChange={saveSettings} onReflect={writeReflection}/>:<p role="status">Loading your saved settings…</p>)}
       {page === 'Practice' && practiceState.session.snapshot?.config.kind!=='meditation-journey' && (ready?<Practice key={selectedPreset} initialPreset={selectedPreset} runtime={runtime} state={practiceState} onDone={() => navigate('Home')} onRoutines={() => {navigate('Saved');setRoutinesOpen(true);}} onMeditation={openMeditation} preferences={prefs} onPreferencesChange={saveSettings} onReflect={writeReflection}/>:<p role="status">Loading your saved settings…</p>)}
       {page === 'Meditation' && !ready && <p role="status">Loading your saved settings…</p>}
       {page === 'Meditation' && ready && (practiceState.starting || practiceState.session.snapshot?.config.kind==='meditation' && (practiceState.session.status==='running' || practiceState.session.result) ? <Practice runtime={runtime} state={practiceState} onDone={()=>{runtime.engine.reset();navigate('Meditation');}} preferences={prefs} onPreferencesChange={saveSettings} onReflect={writeReflection}/> : <Meditation preferences={prefs} onChange={saveSettings} runtime={runtime} onStart={startMeditation} onChooseTrack={()=>navigate('Settings')}/>)}
       {reflectPage&&<><p className="eyebrow">SPACE FOR REFLECTION</p><h1>Your words.<br/>Your own meaning.</h1><p className="intro">Write after a practice, or whenever something asks for your attention.</p><div className="tabs" role="tablist" aria-label="Reflection view"><button className="tab" role="tab" aria-selected={reflectTab==='journal'} onClick={()=>setReflectTab('journal')}>Journal</button><button className="tab" role="tab" aria-selected={reflectTab==='history'} onClick={()=>setReflectTab('history')}>Practice history</button></div>{reflectTab==='journal'?<Journal request={reflection}/>:<History embedded version={practiceState.historyVersion} onReflect={writeReflection}/>}</>}
+      {integratedPreviewAvailable && reflectPage && reflectTab === 'history' && <FocusHistory onReflect={writeReflection} />}
       {page === 'Settings' && <><button className="back" onClick={()=>navigate(active?activePage:settingsReturn.current)}><Icon name="back" size={16}/>{active?(activePage==='Meditate'?'Return to journey':'Return to practice'):'Back'}</button><Settings runtime={runtime} theme={prefs.theme} volumes={prefs.volumes} ready={ready} saving={saving} storageFailed={!!error} legacy={legacy} onThemeChange={changeTheme} onVolumeChange={(bus, value) => saveSettings({ ...latestPrefs.current, volumes: { ...latestPrefs.current.volumes, [bus]: value } })} preferences={prefs} onPreferencesChange={saveSettings} background={runtime.background} running={practiceState.session.status === 'running'} onJourneyMixChange={mix=>runtime.setJourneyMix(mix)} liveJourneyMix={practiceState.audio.journey?.liveMix??practiceState.audio.acoustic?.liveMix}/></>}
       </>}
       {offlineReady&&<p className="offline-note">Ready offline</p>}

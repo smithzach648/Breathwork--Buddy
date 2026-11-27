@@ -2,6 +2,7 @@ import { fitsReservation, type AuthoredScore, type Reservation } from './contrac
 import inventory from './orchestration-inventory.json';
 import { mixFixtureSeconds, orchestrationVersion, pacingVoiceReservation,
     type MixLevels, type MixSelection, type SupplementalBus } from './mix-config';
+import { gentleMargins, gentleProfile } from './narration';
 export interface DecodedAsset {
     id: string;
     left: Float32Array;
@@ -21,6 +22,7 @@ const fixture = [
     ['fixture-bowl', 'bowl', 5, 20, 'signals.bowl'],
     ['fixture-note-bowl', 'note', 5, 6.2, 'felt.inhale'],
 ] as const;
+const gentleFixture = [['fixture-gentle-voice', 'voice', 4, 11, 'suite.body.face.v2']] as const;
 const peakLimit: Record<SupplementalBus, number> = { voice: .18, note: .105, signal: .115 };
 const duckDepth = 1 - 10 ** (-3 / 20);
 const tailFrames = (asset: InventoryEntry, rate: AuthoredScore['rate']) =>
@@ -35,11 +37,14 @@ export function mixSlots(score: AuthoredScore, selection: MixSelection) {
     if (!selection || !['preparation', 'fixture'].includes(selection.mode) ||
         typeof selection.notes !== 'boolean' || typeof selection.chimes !== 'boolean' ||
         !['quiet', 'hum'].includes(selection.preparation?.tuning) ||
-        !['room', 'rebal'].includes(selection.preparation?.space) || !validMixLevels(selection.levels))
+        !['room', 'rebal'].includes(selection.preparation?.space) || !validMixLevels(selection.levels) ||
+        (selection.sharedPreparationVoice !== undefined && typeof selection.sharedPreparationVoice !== 'boolean') ||
+        (selection.playbackProfile !== undefined &&
+            (selection.mode !== 'fixture' || selection.playbackProfile !== gentleProfile.id)))
         throw new Error('Invalid authored audio selection.');
     const slots: { reservation: Reservation; asset: InventoryEntry }[] = [];
     if (selection.mode === 'fixture') {
-        for (const [id, bus, a, b, assetId] of fixture) {
+        for (const [id, bus, a, b, assetId] of selection.playbackProfile ? gentleFixture : fixture) {
             if (bus === 'voice' && score.variant.guidance === 'off') continue;
             if (bus === 'note' && !selection.notes) continue;
             if ((bus === 'bowl' || bus === 'chime') && !selection.chimes) continue;
@@ -51,7 +56,7 @@ export function mixSlots(score: AuthoredScore, selection: MixSelection) {
     for (const reservation of score.reservations) {
         const { id, bus, start_frame, end_frame } = reservation;
         if (start_frame < score.protected[1] && end_frame > score.protected[0]) continue;
-        if (bus === 'voice' && score.variant.guidance === 'off') continue;
+        if (bus === 'voice' && (score.variant.guidance === 'off' || selection.sharedPreparationVoice === false)) continue;
         if ((bus === 'bowl' || bus === 'chime') && !selection.chimes) continue;
         if (bus === 'note' && (!selection.notes || score.variant.breath_mode === 'natural')) continue;
         const phase = bus === 'note' ? /^group-\d+-cycle-\d+-(inhale|hold|exhale)\.note$/.exec(id)?.[1] : undefined;
@@ -66,15 +71,16 @@ export function mixSlots(score: AuthoredScore, selection: MixSelection) {
 }
 
 export function availableMixSlots(score: AuthoredScore, selection: MixSelection) {
+    const padding = selection.playbackProfile ? gentleMargins(score.rate) : { leading: 0, trailing: 0 };
     return mixSlots(score, selection).filter(({ reservation, asset }) =>
-        fitsReservation(reservation, reservation.start_frame, asset.decodedFrames[score.rate],
+        fitsReservation(reservation, reservation.start_frame, asset.decodedFrames[score.rate] + padding.leading + padding.trailing,
             tailFrames(asset, score.rate)));
 }
 
-export function validDecodedAsset(asset: DecodedAsset, rate: AuthoredScore['rate']) {
+export function validDecodedAsset(asset: DecodedAsset, rate: AuthoredScore['rate'], extraFrames = 0) {
     const entry = known.get(asset?.id);
     if (!entry || !(asset.left instanceof Float32Array) ||
-        Math.abs(asset.left.length - entry.decodedFrames[rate]) > 1 ||
+        Math.abs(asset.left.length - entry.decodedFrames[rate] - extraFrames) > 1 ||
         (asset.right !== undefined && (!(asset.right instanceof Float32Array) || asset.right.length !== asset.left.length)))
         return false;
     for (const channel of asset.right ? [asset.left, asset.right] : [asset.left]) {
@@ -96,7 +102,7 @@ export function limitAsset(id: string, left: Float32Array, right?: Float32Array)
     return { id, left, ...(right ? { right } : {}) };
 }
 
-interface Clip { start: number; end: number; asset: DecodedAsset; pacingOnly: boolean }
+interface Clip { start: number; end: number; asset: DecodedAsset; pacingOnly: boolean; voiceStart: number; voiceEnd: number }
 class Bus {
     readonly clips: Clip[] = [];
     private next = 0;
@@ -108,6 +114,10 @@ class Bus {
     level: number;
     target: number;
     constructor(level: number) { this.level = this.target = level; }
+    hasWorkBefore(end: number) {
+        return !!this.active || !!this.left || !!this.right || this.level !== this.target ||
+            (this.clips[this.next]?.start ?? Infinity) < end;
+    }
     release(frame: number, duration: number) {
         if (!this.active || frame >= this.active.end) return;
         if (!duration) { this.active = undefined; return; }
@@ -126,7 +136,7 @@ class Bus {
                 this.releaseEnd = 0;
             }
         }
-        this.level += Math.max(-levelStep, Math.min(levelStep, this.target - this.level));
+        if (this.level !== this.target) this.level += Math.max(-levelStep, Math.min(levelStep, this.target - this.level));
         const active = this.active;
         if (!active || frame >= active.end || (this.releaseEnd && frame >= this.releaseEnd)) {
             this.active = undefined;
@@ -157,18 +167,20 @@ export class AuthoredMix {
     private blocked = false;
     private natural = false;
     readonly evaluationEnd?: number;
-    constructor(score: AuthoredScore, mix: PreparedMix, private readonly tap?: BusSample) {
+    constructor(score: AuthoredScore, mix: PreparedMix, private readonly tap?: BusSample, fixtureOffset = 0) {
         if (mix.version !== orchestrationVersion || !Array.isArray(mix.assets) || mix.assets.length > inventory.assets.length)
             throw new Error('Invalid authored orchestration version or asset budget.');
         const slots = availableMixSlots(score, mix.selection);
+        const padding = mix.selection.playbackProfile ? gentleMargins(score.rate) : { leading: 0, trailing: 0 };
         const allowed = new Set(slots.map(slot => slot.asset.id));
         const assets = new Map<string, DecodedAsset>();
         for (const asset of mix.assets) {
-            if (!allowed.has(asset?.id) || assets.has(asset.id) || !validDecodedAsset(asset, score.rate))
+            if (!allowed.has(asset?.id) || assets.has(asset.id) ||
+                !validDecodedAsset(asset, score.rate, padding.leading + padding.trailing))
                 throw new Error('Invalid preloaded authored asset.');
             assets.set(asset.id, asset);
         }
-        if (mix.selection.mode === 'fixture') this.evaluationEnd = mixFixtureSeconds * score.rate;
+        if (mix.selection.mode === 'fixture') this.evaluationEnd = Math.min(score.frames, fixtureOffset + mixFixtureSeconds * score.rate);
         const levels = mix.selection.levels;
         this.voice = new Bus(levels.voice);
         this.note = new Bus(levels.note);
@@ -181,11 +193,15 @@ export class AuthoredMix {
         for (const { reservation, asset } of slots) {
             const buffer = assets.get(asset.id);
             if (!buffer) continue;
-            const start = reservation.start_frame;
+            const start = reservation.start_frame + fixtureOffset;
             const tail = tailFrames(asset, score.rate);
-            if (!fitsReservation(reservation, start, buffer.left.length, tail)) continue;
+            const end = reservation.end_frame + fixtureOffset;
+            if (!fitsReservation({ start_frame: start, end_frame: end }, start, buffer.left.length, tail) || end > score.frames ||
+                (start < score.protected[1] && end > score.protected[0]))
+                continue;
             this[asset.bus as SupplementalBus].clips.push({ start, end: start + buffer.left.length, asset: buffer,
-                pacingOnly: reservation.id === pacingVoiceReservation });
+                pacingOnly: reservation.id === pacingVoiceReservation,
+                voiceStart: start + padding.leading, voiceEnd: start + buffer.left.length - padding.trailing });
         }
         for (const bus of [this.voice, this.note, this.signal]) {
             bus.clips.sort((a, b) => a.start - b.start);
@@ -218,14 +234,20 @@ export class AuthoredMix {
     resume() { this.blocked = false; }
     render(left: Float32Array, right: Float32Array, start: number, length: number) {
         const { voice, note, signal, blocked, levelStep } = this;
+        const end = start + length;
+        const voiceWork = voice.hasWorkBefore(end), noteWork = note.hasWorkBefore(end), signalWork = signal.hasWorkBefore(end);
+        // A settled, unity bed with no active, due or changing supplemental bus is already the mix.
+        if (!this.tap && !voiceWork && !noteWork && !signalWork && !this.duck && this.bed === 1 && this.bedTarget === 1) return;
         for (let i = 0; i < length; i++) {
             const frame = start + i;
-            voice.render(frame, blocked, levelStep, this.natural);
-            note.render(frame, blocked || this.natural, levelStep);
-            signal.render(frame, blocked, levelStep);
-            const keyed = voice.active && voice.level > 0 && !voice.releaseEnd;
-            this.duck = keyed ? Math.min(duckDepth, this.duck + this.attackStep) : Math.max(0, this.duck - this.recoveryStep);
-            this.bed += Math.max(-levelStep, Math.min(levelStep, this.bedTarget - this.bed));
+            if (voiceWork) voice.render(frame, blocked, levelStep, this.natural);
+            if (noteWork) note.render(frame, blocked || this.natural, levelStep);
+            if (signalWork) signal.render(frame, blocked, levelStep);
+            const activeVoice = voice.active;
+            const keyed = activeVoice && frame >= activeVoice.voiceStart && frame < activeVoice.voiceEnd && voice.level > 0 && !voice.releaseEnd;
+            if (keyed) this.duck = Math.min(duckDepth, this.duck + this.attackStep);
+            else if (this.duck) this.duck = Math.max(0, this.duck - this.recoveryStep);
+            if (this.bed !== this.bedTarget) this.bed += Math.max(-levelStep, Math.min(levelStep, this.bedTarget - this.bed));
             const bedGain = this.bed * (1 - this.duck);
             const bedL = left[i] * bedGain, bedR = right[i] * bedGain;
             left[i] = bedL + voice.left + note.left + signal.left;

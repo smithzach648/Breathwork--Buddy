@@ -18,7 +18,8 @@
       "effectTailMs": 0,
       "duckTailMs": 650,
       "reservations": [
-        "body-cue-1"
+        "body-cue-1",
+        "fixture-gentle-voice"
       ],
       "fallback": "Keep the reservation for quiet progressive relaxation."
     },

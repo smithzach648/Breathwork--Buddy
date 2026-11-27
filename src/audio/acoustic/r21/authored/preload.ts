@@ -5,6 +5,7 @@ import { APPROVED_NARRATION } from '../../../../meditation-suite/voice-assets';
 import { type AuthoredScore } from './contract';
 import { availableMixSlots, limitAsset, validDecodedAsset, type DecodedAsset, type PreparedMix } from './orchestration';
 import { orchestrationVersion, type MixSelection } from './mix-config';
+import { envelopeNarration, gentleMargins } from './narration';
 
 export async function preloadAuthoredMix(context: AudioContext, score: AuthoredScore, selection: MixSelection, signal?: AbortSignal) {
     const entries = [...new Map(availableMixSlots(score, selection).map(({ asset }) => [asset.id, asset])).values()];
@@ -44,7 +45,20 @@ export async function preloadAuthoredMix(context: AudioContext, score: AuthoredS
             if (loading.signal.aborted || buffer.sampleRate !== score.rate || buffer.numberOfChannels < 1 || buffer.numberOfChannels > 2) return;
             const prepared = limitAsset(entry.id, buffer.getChannelData(0).slice(),
                 buffer.numberOfChannels === 2 ? buffer.getChannelData(1).slice() : undefined);
-            if (validDecodedAsset(prepared, score.rate)) available.set(entry.id, prepared);
+            if (!validDecodedAsset(prepared, score.rate)) return;
+            if (!selection.playbackProfile) {
+                available.set(entry.id, prepared);
+                return;
+            }
+            const { leading, trailing } = gentleMargins(score.rate);
+            const withMargins = (channel: Float32Array) => {
+                const padded = new Float32Array(leading + channel.length + trailing);
+                padded.set(channel, leading);
+                envelopeNarration(padded, leading, trailing);
+                return padded;
+            };
+            available.set(entry.id, { id: entry.id, left: withMargins(prepared.left),
+                ...(prepared.right ? { right: withMargins(prepared.right) } : {}) });
         } catch {
             // An optional sound can disappear or fail to decode. Keep the scored reservation quiet.
         }

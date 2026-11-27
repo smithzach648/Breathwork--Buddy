@@ -10,9 +10,14 @@ export default defineConfig(({ mode }) => ({
     {
       name: 'r21-local-preview-assets',
       resolveId(id) {
-        if (id === 'virtual:r21-preview-assets') return '\0' + id;
+        if (id === 'virtual:r21-preview-assets' || id === 'virtual:focus-catalog-data') return '\0' + id;
       },
       load(id) {
+        if (id === '\0virtual:focus-catalog-data') {
+          if (mode === 'r21-preview' || mode === 'r21-qa' || mode === 'test')
+            return 'export { default } from "/src/features/focus-practice/catalog-data.json";';
+          return 'export default { entries: [] };';
+        }
         if (id !== '\0virtual:r21-preview-assets') return;
         if (mode === 'r21-preview' || mode === 'r21-qa')
           return 'export { loadSealedAsset, loadAuthoredAssets, workletUrl } from "/src/audio/acoustic/r21/assets.ts";';

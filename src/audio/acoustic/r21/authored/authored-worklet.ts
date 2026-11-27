@@ -27,6 +27,7 @@ class AuthoredCapture {
     private callbacks = 0;
     private previous?: number;
     private gaps = 0;
+    private firstGap?: { expected: number; actual: number; scored: number };
     private quantum = 0;
     private buses?: Float32Array[];
     private protected?: readonly [number, number];
@@ -35,14 +36,15 @@ class AuthoredCapture {
     private protectedGainDeviation = 0;
     private peak = 0;
     private nonfinite = 0;
-    constructor(length: number, readonly startFrame: number, clock?: SharedArrayBuffer) {
-        if (!Number.isInteger(length) || length < 1 || length > sampleRate * 12)
+    constructor(length: number, readonly startFrame: number, clock?: SharedArrayBuffer, readonly timingOnly = false) {
+        if (!Number.isInteger(length) || length < 1 || length > sampleRate * 16)
             throw new Error('Invalid authored capture size.');
-        this.left = new Float32Array(length);
-        this.right = new Float32Array(length);
-        this.outLeft = new Float32Array(length);
-        this.outRight = new Float32Array(length);
-        this.timings = new Float64Array(length);
+        const pcmLength = timingOnly ? 0 : length;
+        this.left = new Float32Array(pcmLength);
+        this.right = new Float32Array(pcmLength);
+        this.outLeft = new Float32Array(pcmLength);
+        this.outRight = new Float32Array(pcmLength);
+        this.timings = new Float64Array(timingOnly ? Math.ceil(length / 32) : length);
         if (clock) this.timer = new BigInt64Array(clock);
     }
     now() {
@@ -64,9 +66,12 @@ class AuthoredCapture {
     };
     measure(count: number, quantum: number, began: number) {
         if (!count) { this.previous = undefined; return; }
+        if (this.previous !== undefined && this.previous !== currentFrame) {
+            this.gaps++;
+            this.firstGap ??= { expected: this.previous, actual: currentFrame, scored: this.startFrame + this.processed };
+        }
         this.processed += count;
         this.callbacks++;
-        if (this.previous !== undefined && this.previous !== currentFrame) this.gaps++;
         this.previous = currentFrame + quantum;
         this.quantum = quantum;
         if (this.blocks < this.timings.length) this.timings[this.blocks++] = this.now() - began;
@@ -101,7 +106,7 @@ class AuthoredCapture {
             output: ears.slice(2).map(ear => ear.subarray(0, this.offset)),
             timings: this.timings.subarray(0, this.blocks), startFrame: this.startFrame,
             frames: this.offset, processed: this.processed, callbacks: this.callbacks,
-            gaps: this.gaps, rate: sampleRate, quantum: this.quantum,
+            gaps: this.gaps, firstGap: this.firstGap, rate: sampleRate, quantum: this.quantum,
             ...(this.buses ? { buses: this.buses.map(bus => bus.subarray(0, this.offset)) } : {}),
             ...(this.protected ? { audit: { peak: this.peak, nonfinite: this.nonfinite, protectedFrames: this.protectedFrames,
                 protectedSupplementalPeak: this.protectedSupplementalPeak, protectedGainDeviation: this.protectedGainDeviation } } : {}),
@@ -149,7 +154,7 @@ class AuthoredProcessor extends AudioWorkletProcessor {
             const renderer = createCheckedRenderer(verified, 'integrated', capture?.checkpoint);
             this.verified = verified;
             const start = (capture?.checkpoint as { frame?: number } | undefined)?.frame ?? 0;
-            if (capture) this.capture = new AuthoredCapture(capture.length, start, capture.timingClock);
+            if (capture) this.capture = new AuthoredCapture(capture.length, start, capture.timingClock, capture.timingOnly);
             if (capture?.buses) this.capture!.enableBuses();
             if (capture?.audit) this.capture!.enableAudit(timing.score.protected);
             if (capture?.stopFrame !== undefined) {
@@ -157,7 +162,10 @@ class AuthoredProcessor extends AudioWorkletProcessor {
                     throw new Error('Invalid diagnostic Stop position.');
                 this.stopFrame = capture.stopFrame;
             }
-            if (message.mix) this.mix = new AuthoredMix(timing.score, message.mix, this.capture?.busTap);
+            if (capture?.auditionFromCheckpoint && (!capture.checkpoint || !message.mix?.selection.playbackProfile))
+                throw new Error('A narration audition needs a verified warm checkpoint and playback profile.');
+            if (message.mix) this.mix = new AuthoredMix(timing.score, message.mix, this.capture?.busTap,
+                capture?.auditionFromCheckpoint ? start : 0);
             if (this.mix?.evaluationEnd && start >= this.mix.evaluationEnd) throw new Error('Invalid fixture position.');
             this.clock = new AuthoredClock(timing.score, timing.launch.transportSha256, renderer,
                 state => createCheckedRenderer(verified, 'integrated', state),
@@ -202,7 +210,7 @@ class AuthoredProcessor extends AudioWorkletProcessor {
             this.clock.stop();
         }
         const began = this.capture?.now() ?? 0;
-        const length = this.clock.render(left, right, this.capture?.tap);
+        const length = this.clock.render(left, right, this.capture?.timingOnly ? undefined : this.capture?.tap);
         this.capture?.measure(length, left.length, began);
         if (this.clock.status === 'completed' || this.clock.status === 'ended-early') {
             this.capture?.send(this.port);

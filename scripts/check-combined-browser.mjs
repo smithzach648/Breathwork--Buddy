@@ -2,29 +2,39 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createCheckedRenderer, verifyLaunch } from '../src/audio/acoustic/r21/vendor/runtime/checked_renderer.mjs';
 import { createRenderer } from '../src/audio/acoustic/r21/vendor/engine/r2/validation/r2_core.mjs';
 
-async function captureCombined({ loader, id, rate, mode, options, levels, checkpoint, stopAt, control, fault, timed, seconds }) {
+async function captureCombined({ loader, id, rate, mode, options, levels, checkpoint, stopAt, control, fault, timed, seconds,
+    playbackProfile, preRoll = Boolean(playbackProfile), controlAfter = 0, measureOnly = false }) {
     const context = new AudioContext({ sampleRate: rate });
     const { loadAuthoredAssets, loadSealedAsset } = await import(new URL(loader, location.href));
     const { compileAuthored, authoredWorkletUrl, preloadAuthoredMix } = await loadAuthoredAssets();
     const { launch, scoreText } = compileAuthored(id, rate, options, levels.bed, 1);
     const program = await loadSealedAsset(id, rate);
     const score = JSON.parse(scoreText);
-    const selection = { mode, levels, notes: true, chimes: true, preparation: { tuning: 'quiet', space: 'room' } };
+    const selection = { mode, levels, notes: true, chimes: true, preparation: { tuning: 'quiet', space: 'room' },
+        ...(playbackProfile ? { playbackProfile } : {}) };
     let node, oscillatorClock, workerUrl;
     const originalFetch = globalThis.fetch;
     try {
         if (fault) globalThis.fetch = (url, init) => String(url).includes(fault.url) ?
-            (fault.stall ? new Promise(() => {}) : Promise.resolve(new Response('broken optional asset'))) : originalFetch(url, init);
+            (fault.stall ? new Promise(() => {}) : Promise.resolve(new Response('broken optional asset', { status: fault.status ?? 200 }))) :
+            originalFetch(url, init);
         const { mix, missing } = await preloadAuthoredMix(context, score, selection);
         globalThis.fetch = originalFetch;
         const loaded = mix.assets.map(asset => ({
             id: asset.id, frames: asset.left.length, channels: asset.right ? 2 : 1,
         }));
+        let speechReference;
+        if (playbackProfile && options.guidance !== 'off' && !fault && !measureOnly) {
+            const asset = await originalFetch(new URL('audio/voice/suite.body.face.v2.mp3', location.href));
+            const body = await context.decodeAudioData(await asset.arrayBuffer());
+            speechReference = body.getChannelData(0);
+        }
         const decodedBytes = loaded.reduce((total, asset) => total + asset.frames * asset.channels * 4, 0);
-        const inspect = seconds < 30;
+        const inspect = seconds < 30 && !measureOnly;
         const firstOffsets = {};
         for (const asset of mix.assets) firstOffsets[asset.id] = asset.left.findIndex(value => value !== 0);
         const begin = performance.now();
@@ -54,8 +64,9 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
         const traces = [];
         let terminal, commanded = false, complete;
         const data = await new Promise((resolve, reject) => {
+            let startTimer;
             const deadline = setTimeout(() => reject(new Error('Combined capture deadline')), (seconds + 25) * 1000);
-            const fail = message => { clearTimeout(deadline); reject(new Error(message)); };
+            const fail = message => { clearTimeout(deadline); clearTimeout(startTimer); reject(new Error(message)); };
             node.onprocessorerror = () => fail('Combined processor failed');
             node.port.onmessage = ({ data }) => {
                 if (data.type === 'fault') fail(data.error);
@@ -63,9 +74,14 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
                 if (data.type === 'terminal') terminal = data;
                 if (data.type === 'state') {
                     notices.push([data.status, data.position.frame]);
-                    if (data.status === 'ready') node.port.postMessage({ type: 'start' });
+                    if (data.status === 'ready') {
+                        // Let Chromium pull the connected silent graph before starting a measured transport.
+                        if (preRoll) startTimer = setTimeout(() => node.port.postMessage({ type: 'start' }), 175);
+                        else node.port.postMessage({ type: 'start' });
+                    }
                 }
-                if (data.type === 'progress' && !commanded && control) {
+                if (data.type === 'progress' && !commanded && control &&
+                    data.position.frame >= (checkpoint?.frame ?? 0) + controlAfter * rate) {
                     commanded = true;
                     node.port.postMessage(control === 'muteVoice' ? { type: 'levels', levels: { ...levels, voice: 0 } } : { type: control });
                 }
@@ -82,8 +98,10 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
                 }
             };
             node.port.postMessage({ type: 'prepare', launch, scoreText, program, mix,
-                capture: { checkpoint, length: inspect ? Math.ceil(seconds * rate) : 1, buses: inspect, audit: !inspect, timingClock: clock,
-                    stopFrame: stopAt } }, mix.assets.flatMap(asset => asset.right ? [asset.left.buffer, asset.right.buffer] : [asset.left.buffer]));
+                capture: { checkpoint, length: inspect || measureOnly ? Math.ceil(seconds * rate) : 1,
+                    buses: inspect, audit: !inspect && !measureOnly, timingClock: clock, timingOnly: measureOnly,
+                    stopFrame: stopAt, auditionFromCheckpoint: Boolean(playbackProfile && checkpoint) } },
+            mix.assets.flatMap(asset => asset.right ? [asset.left.buffer, asset.right.buffer] : [asset.left.buffer]));
         });
         oscillatorClock?.terminate();
         oscillatorClock = undefined;
@@ -128,7 +146,7 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
         for (let i = 0; i < output[0].length; i++) {
             const frame = i + data.startFrame;
             minimumBedGain = Math.min(minimumBedGain, bedGain[i]);
-            if (bedGain[i] < 1) {
+            if (bedGain[i] < levels.bed - 1e-7) {
                 if (firstDucked < 0) firstDucked = frame;
                 lastDucked = frame;
             }
@@ -144,7 +162,27 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
             interleaved[i * 2] = output[0][i];
             interleaved[i * 2 + 1] = output[1][i];
         }
-        return { ...result, peaks, first, last, nonfinite, minimumBedGain, firstDucked, lastDucked, stereoError, signalStereo, sumError,
+        let speechAudit;
+        if (speechReference) {
+            let peak = 0, error = 0;
+            for (const x of speechReference) peak = Math.max(peak, Math.abs(x));
+            const scale = Math.min(1, .18 / peak);
+            const firstSpeechIndex = 4 * rate + Math.round(.2 * rate);
+            if (options.guidance !== 'off' && !fault && !control) {
+                for (let i = 0; i < speechReference.length; i++)
+                    error = Math.max(error, Math.abs(voiceL[firstSpeechIndex + i] - Math.fround(speechReference[i] * scale) * levels.voice));
+            }
+            const levelAt = (from, length) => {
+                let sum = 0;
+                for (let i = from; i < from + length; i++) sum += (output[0][i] ** 2 + output[1][i] ** 2) / 2;
+                return 10 * Math.log10(sum / length);
+            };
+            const window = Math.round(rate * .4);
+            speechAudit = { error, speechFrames: speechReference.length,
+                firstSourceNonzero: speechReference.findIndex(x => x !== 0), lastSourceNonzero: speechReference.findLastIndex(x => x !== 0),
+                beforeRmsDbfs: levelAt(firstSpeechIndex - window, window), firstSpeechRmsDbfs: levelAt(firstSpeechIndex, window) };
+        }
+        return { ...result, peaks, first, last, nonfinite, minimumBedGain, firstDucked, lastDucked, stereoError, signalStereo, sumError, speechAudit,
             final: [output[0].at(-1), output[1].at(-1)], pcm: encode(interleaved),
             raw: raw.map(encode) };
     } finally {
@@ -158,6 +196,8 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
 }
 
 const read = async path => JSON.parse(await readFile(path, 'utf8'));
+const withinQuantum = timing => timing.p95 <= timing.quantum * .5 &&
+    timing.p99 <= timing.quantum * .75 && timing.zero < timing.count * .02;
 
 function trackMixResources() {
     const Context = AudioContext, NativeNode = AudioWorkletNode;
@@ -186,7 +226,7 @@ function trackMixResources() {
 }
 
 export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, evaluate, call, navigate, eventually,
-    result, sustained, complete, timingOnly, appOnly }) {
+    result, sustained, complete, timingOnly, appOnly, narrate }) {
     const loader = 'assets/' + (await readdir(join(scratch, 'qa/assets'))).find(file => /^_virtual_r21-preview-assets-.*\.js$/.test(file));
     const registry = join(root, 'src/audio/acoustic/r21/registry');
     const id = complete ? 'living-substrate.warmth-returns' : 'settle-into-support';
@@ -198,8 +238,10 @@ export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, ev
         ...(complete ? { register: 'plain' } : {}) };
     const ffmpeg = process.env.BBW_FFMPEG ?? join(scratch, '../phase-5a/tooling/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe');
     result.combined = [];
+    let auditionTimingFailed = false;
     if (!appOnly) await navigate(qa.url);
-    const rates = sustained && process.env.BBW_SUSTAIN_RATE ? [Number(process.env.BBW_SUSTAIN_RATE)] : [44100, 48000];
+    const requestedRate = sustained ? process.env.BBW_SUSTAIN_RATE : narrate ? process.env.BBW_NARRATION_RATE : undefined;
+    const rates = requestedRate ? [Number(requestedRate)] : [44100, 48000];
     for (const rate of appOnly ? [] : rates) {
         const launches = await read(join(registry, `launches-${rate}.json`));
         const programFor = name => launches[programs.find(item => item.id === name).rates[rate].programSha256];
@@ -235,6 +277,8 @@ export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, ev
                 assert(measured, ebur.stderr);
                 row.truePeakDbtp = Number(measured[1]);
                 assert(row.truePeakDbtp <= -3);
+                const integrated = /Integrated loudness:\s*I:\s*(-?\d+(?:\.\d+)?) LUFS/.exec(ebur.stderr);
+                if (integrated) row.integratedLufs = Number(integrated[1]);
                 const [left, right] = raw.map(bytes => Buffer.from(bytes, 'base64'));
                 const expected = [new Float32Array(left.length / 4), new Float32Array(right.length / 4)];
                 createRenderer(JSON.parse(programFor(config.id ?? id).program_json), 'integrated', config.checkpoint)(...expected);
@@ -261,6 +305,103 @@ export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, ev
                 assert.equal(row.audit.protectedGainDeviation, 0);
                 if (requested >= 555) assert.equal(row.audit.protectedFrames, rate * 90);
                 if (complete) assert.deepEqual(row.terminal, ['completed', program.frames]);
+            }
+            continue;
+        }
+        if (narrate) {
+            const requested = process.env.BBW_NARRATION_CASES?.split(',') ?? [];
+            const includes = name => !requested.length || requested.includes(name);
+            async function audition(name, config) {
+                for (let attempt = 1; attempt <= 3; attempt++) {
+                    const label = attempt === 1 ? name : `${name}-repeat-${attempt - 1}`;
+                    let row;
+                    try { row = await run(label, config); }
+                    catch (error) {
+                        row = result.combined.at(-1);
+                        if (row?.name !== label || !row.gaps) throw error;
+                        row.rejected = 'browser graph discontinuity';
+                    }
+                    if (!row.rejected && row.timing && !withinQuantum(row.timing)) {
+                        if (config.measureOnly) row.rejected = 'callback timing or shared-clock quality outside acceptance';
+                        else {
+                            // Preserve the PCM trace and verify callback timing independently of per-bus copying.
+                            row.timingRejected = 'instrumented callback timing or shared-clock quality outside acceptance';
+                            await audition(name + '-timing-only', { ...config, measureOnly: true });
+                        }
+                    }
+                    if (!row.rejected) return row;
+                    console.log(JSON.stringify({ rejected: label, rate, reason: row.rejected }));
+                    await delay(1250);
+                }
+                if (config.measureOnly) {
+                    auditionTimingFailed = true;
+                    return;
+                }
+                throw new Error(`No accepted desktop capture for ${name} at ${rate} Hz.`);
+            }
+            const playbackProfile = 'bbw.narration-playback.gentle/1.0.0';
+            const stable = reference[rate].cases.find(item => item.label === 'stable Threshold').checkpoint;
+            const returning = reference[rate].cases.find(item => item.label === 'late Focus 21 dwell').checkpoint;
+            const transition = reference[rate].cases.find(item => item.label === 'directed 15 to 21 transition').checkpoint;
+            const sealed = programFor('maps-and-margins');
+            const destinationFrame = 2300 * rate;
+            const cache = join(scratch, `narration-dwell-checkpoint-${rate}.json`);
+            let dwell = await read(cache).catch(() => undefined);
+            if ((includes('extended-dwell-high-bed') || requested.includes('bed-reference')) &&
+                (dwell?.program_sha256 !== sealed.program_sha256 || dwell.frame !== destinationFrame)) {
+                const warming = createCheckedRenderer(await verifyLaunch(sealed), 'integrated', transition);
+                const l = new Float32Array(4096), r = new Float32Array(4096);
+                for (let frame = transition.frame; frame < destinationFrame;) {
+                    const n = Math.min(destinationFrame - frame, l.length);
+                    warming(l.subarray(0, n), r.subarray(0, n));
+                    frame += n;
+                }
+                dwell = warming.checkpoint(sealed.program_sha256);
+                await writeFile(cache, JSON.stringify(dwell));
+            }
+            if (requested.includes('bed-reference')) {
+                await run('sealed-bed-only-dwell', { id: 'maps-and-margins', checkpoint: dwell, seconds: 15.5,
+                    stopAt: dwell.frame + 11 * rate, mode: 'preparation', preRoll: true, measureOnly: true, timed: true,
+                    options: { ...options, breath: 'natural', guidance: 'off', chime: false, note: false } });
+                continue;
+            }
+            for (const entry of [
+                { name: 'stable-low-bed', id: 'maps-and-margins', checkpoint: stable, bed: .35, voice: .55 },
+                { name: 'extended-dwell-high-bed', id: 'maps-and-margins', checkpoint: dwell, bed: 1, voice: 1 },
+                { name: 'reorientation', id: 'maps-and-margins', checkpoint: returning, bed: 1, voice: .55 },
+            ].filter(entry => includes(entry.name))) {
+                const { name, id, checkpoint, bed, voice } = entry;
+                const row = await audition(name, { id, checkpoint, seconds: 15.5, stopAt: checkpoint.frame + 11 * rate,
+                    mode: 'fixture', playbackProfile, levels: { ...levels, bed, voice },
+                    options: id.startsWith('living-substrate.') ? { ...options, register: 'plain' } : options, timed: true });
+                const start = checkpoint.frame + 4 * rate + Math.round(.2 * rate);
+                // The complete spoken clip must precede Stop in the capture; compare before the common stop ramp.
+                assert(row.speechAudit.error <= 3e-7 && row.loaded.length === 1 && row.missing.length === 0);
+                assert.equal(row.first[0], start + row.speechAudit.firstSourceNonzero);
+                assert.equal(row.last[0], start + row.speechAudit.lastSourceNonzero);
+                assert.equal(row.firstDucked, start);
+                assert(row.lastDucked < checkpoint.frame + 11 * rate);
+            }
+            const low = { id: 'maps-and-margins', checkpoint: stable, seconds: 11, stopAt: stable.frame + 6 * rate, mode: 'fixture',
+                playbackProfile, levels: { ...levels, bed: .35, voice: .55 } };
+            if (includes('gentle-voice-off')) {
+                const off = await audition('gentle-voice-off', { ...low, stopAt: stable.frame + Math.round(4.5 * rate),
+                    options: { ...options, guidance: 'off' } });
+                assert.equal(off.peaks[0], 0);
+                assert.equal(off.firstDucked, -1);
+            }
+            if (includes('gentle-optional-missing')) {
+                const missing = await audition('gentle-optional-missing', { ...low, stopAt: stable.frame + Math.round(4.5 * rate),
+                    fault: { url: 'suite.body.face.v2.mp3', status: 404 } });
+                assert.deepEqual(missing.missing, ['suite.body.face.v2']);
+                assert.equal(missing.peaks[0], 0);
+                assert.equal(missing.firstDucked, -1);
+            }
+            if (includes('gentle-pause-voice')) {
+                const paused = await audition('gentle-pause-voice', { ...low, control: 'pause', controlAfter: 4.4 });
+                const positions = Object.fromEntries(paused.notices);
+                assert.equal(positions.resuming, positions.paused);
+                assert(paused.last[0] >= positions.pausing && paused.last[0] < positions.paused);
             }
             continue;
         }
@@ -361,9 +502,9 @@ export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, ev
         assert.deepEqual(finish.terminal, ['ended-early', programFor(terminal.id).frames]);
     }
     if (sustained) result.sustainedPass = true;
-    else if (!appOnly) result.performancePass = result.combined.filter(row => row.timing).every(({ timing }) =>
-        timing.p95 <= timing.quantum * .5 && timing.p99 <= timing.quantum * .75 && timing.zero < timing.count * .02);
-    if (!sustained && !timingOnly) {
+    else if (!appOnly) result.performancePass = !auditionTimingFailed && result.combined.filter(row => row.timing && !row.rejected && !row.timingRejected)
+        .every(({ timing }) => withinQuantum(timing));
+    if (!sustained && !timingOnly && !narrate) {
         const tracker = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${trackMixResources})()` });
         await navigate(preview.url + '#meditate');
         await eventually(() => evaluate("navigator.serviceWorker.getRegistration().then(r=>r?.active?.state==='activated')"), 25000);

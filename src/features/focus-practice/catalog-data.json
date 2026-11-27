@@ -1,0 +1,245 @@
+{
+  "id": "focus-practice",
+  "version": "3.0.0",
+  "entries": [
+    {
+      "id": "settle-into-support",
+      "version": "1.0.0",
+      "title": "Settle Into Support",
+      "purpose": "Let physical effort ease while keeping a gentle point of attention.",
+      "durationMs": 1620000,
+      "route": [
+        10
+      ],
+      "audience": "start",
+      "sourceClaimIds": [
+        "F10",
+        "W1"
+      ],
+      "gate": "core",
+      "consent": {
+        "required_on_each_launch": false,
+        "text": null
+      },
+      "prerequisites": [
+        "None"
+      ],
+      "defaultBreath": "natural",
+      "defaultGuidance": "guided",
+      "breathModes": [
+        "natural",
+        "5-5",
+        "4-4-6",
+        "4-7-8"
+      ],
+      "guidance": [
+        "guided",
+        "familiar",
+        "off"
+      ]
+    },
+    {
+      "id": "room-to-notice",
+      "version": "1.0.0",
+      "title": "Room to Notice",
+      "purpose": "Make room for sensations, sounds and thoughts without choosing a problem to solve.",
+      "durationMs": 2040000,
+      "route": [
+        10,
+        12
+      ],
+      "audience": "start",
+      "sourceClaimIds": [
+        "F12",
+        "W2",
+        "W4"
+      ],
+      "gate": "core",
+      "consent": {
+        "required_on_each_launch": false,
+        "text": null
+      },
+      "prerequisites": [
+        "None"
+      ],
+      "defaultBreath": "natural",
+      "defaultGuidance": "guided",
+      "breathModes": [
+        "natural",
+        "5-5",
+        "4-4-6",
+        "4-7-8"
+      ],
+      "guidance": [
+        "guided",
+        "familiar",
+        "off"
+      ]
+    },
+    {
+      "id": "a-question-to-carry",
+      "version": "1.0.0",
+      "title": "A Question to Carry",
+      "purpose": "Explore one ordinary question and leave with a small, testable next action.",
+      "durationMs": 2160000,
+      "route": [
+        10,
+        12
+      ],
+      "audience": "start",
+      "sourceClaimIds": [
+        "F12",
+        "W2"
+      ],
+      "gate": "core",
+      "consent": {
+        "required_on_each_launch": false,
+        "text": null
+      },
+      "prerequisites": [
+        "None"
+      ],
+      "defaultBreath": "5-5",
+      "defaultGuidance": "guided",
+      "breathModes": [
+        "natural",
+        "5-5",
+        "4-4-6",
+        "4-7-8"
+      ],
+      "guidance": [
+        "guided",
+        "familiar",
+        "off"
+      ]
+    },
+    {
+      "id": "a-moment-revisited",
+      "version": "1.0.0",
+      "title": "A Moment Revisited",
+      "purpose": "Revisit an ordinary recent moment and consider how its meaning changes with perspective.",
+      "durationMs": 2520000,
+      "route": [
+        10,
+        12,
+        15
+      ],
+      "audience": "deepen",
+      "sourceClaimIds": [
+        "F15",
+        "W5",
+        "ONLINE"
+      ],
+      "gate": "reflection",
+      "consent": {
+        "required_on_each_launch": false,
+        "text": null
+      },
+      "prerequisites": [
+        "An introductory journey may help but is optional"
+      ],
+      "defaultBreath": "natural",
+      "defaultGuidance": "guided",
+      "breathModes": [
+        "natural",
+        "5-5",
+        "4-4-6",
+        "4-7-8"
+      ],
+      "guidance": [
+        "guided",
+        "familiar",
+        "off"
+      ]
+    },
+    {
+      "id": "maps-and-margins",
+      "version": "1.0.0",
+      "title": "Maps and Margins",
+      "purpose": "Explore a deliberately imagined place and notice how a shift in vantage changes what you attend to.",
+      "durationMs": 3240000,
+      "route": [
+        10,
+        12,
+        15,
+        21
+      ],
+      "audience": "advanced-opt-in",
+      "sourceClaimIds": [
+        "F21",
+        "W6",
+        "W6-DIRECT",
+        "GUIDELINES"
+      ],
+      "gate": "imagery",
+      "consent": {
+        "required_on_each_launch": true,
+        "text": "This is optional guided imagination or ordinary observation. Some sound environments are inspired by traditions involving nonphysical exploration. Use personal symbolism only if welcome. Continue with open eyes, natural breathing or stop."
+      },
+      "prerequisites": [
+        "Prior comfort with a full introductory journey",
+        "Content notice and explicit opt-in for this launch"
+      ],
+      "defaultBreath": "natural",
+      "defaultGuidance": "guided",
+      "breathModes": [
+        "natural",
+        "5-5",
+        "4-4-6",
+        "4-7-8"
+      ],
+      "guidance": [
+        "guided",
+        "familiar",
+        "off"
+      ]
+    },
+    {
+      "id": "room-to-begin-again",
+      "version": "1.0.0",
+      "title": "Room to Begin Again",
+      "purpose": "Use a symbolic resting place to reflect on an ordinary life transition and identify a support you can use.",
+      "durationMs": 3900000,
+      "route": [
+        10,
+        12,
+        15,
+        21,
+        23,
+        25,
+        27
+      ],
+      "audience": "advanced-opt-in",
+      "sourceClaimIds": [
+        "F23",
+        "F25",
+        "F27",
+        "W7",
+        "LIFELINE",
+        "EXP27"
+      ],
+      "gate": "symbolic",
+      "consent": {
+        "required_on_each_launch": true,
+        "text": "This is optional guided imagination or ordinary observation. Some sound environments are inspired by traditions involving nonphysical exploration. Use personal symbolism only if welcome. Continue with open eyes, natural breathing or stop."
+      },
+      "prerequisites": [
+        "Prior comfort with a full introductory journey",
+        "Content notice and explicit opt-in for this launch"
+      ],
+      "defaultBreath": "natural",
+      "defaultGuidance": "guided",
+      "breathModes": [
+        "natural",
+        "5-5",
+        "4-4-6",
+        "4-7-8"
+      ],
+      "guidance": [
+        "guided",
+        "familiar",
+        "off"
+      ]
+    }
+  ]
+}

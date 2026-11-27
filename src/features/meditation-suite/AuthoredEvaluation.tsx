@@ -3,6 +3,7 @@ import { getProgram } from '../../audio/acoustic/r21/registry';
 import { neutralTiming, type Breath, type TimingOptions } from '../../audio/acoustic/r21/authored/contract';
 import { authoredActive, type AuthoredStatus } from '../../audio/acoustic/r21/authored/protocol';
 import { mixDefaults, mixFixtureSeconds, type MixLevels, type PreparationChoices } from '../../audio/acoustic/r21/authored/mix-config';
+import { gentleProfile } from '../../audio/acoustic/r21/authored/narration';
 import type { PracticeRuntime } from '../../session/runtime';
 
 const choices = ['settle-into-support', 'maps-and-margins', 'room-to-begin-again', 'a-question-to-carry',
@@ -44,6 +45,7 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
     const [preparation, setPreparation] = useState<PreparationChoices>({ tuning: 'quiet', space: 'room' });
     const [intent, setIntent] = useState<TimingOptions['intent']>('neutral');
     const [record, setRecord] = useState(false);
+    const [entranceCheck, setEntranceCheck] = useState(false);
     const active = authoredActive(state);
     const program = getProgram(id)!;
     const living = program.collection === 'living-substrate';
@@ -56,7 +58,7 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
         preparationPrompt(seconds, preparation, live.options.breath, current.naturalAt !== null, live.options.intent,
             live.options.guidance === 'familiar') : undefined;
     const paused = state.status === 'paused' || (state.status === 'interrupted' && state.resumeAvailable);
-    function start(useFixture = false) {
+    function start(useFixture = false, gentle = false) {
         const mode = useFixture ? 'fixture' : 'preparation';
         const introductory = useFixture || bedOnly;
         const selectedBreath = introductory ? 'natural' : breath;
@@ -66,8 +68,12 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
         const reserve = selectedBreath !== 'natural' || selectedGuidance !== 'off' || selectedIntent !== 'neutral' || notes || chimes;
         const options: TimingOptions = { ...neutralTiming, breath: selectedBreath, guidance: selectedGuidance, intent: selectedIntent,
             ...(living ? { register } : {}), chime: living ? chimes : reserve, note: living ? notes : reserve };
+        setEntranceCheck(gentle);
+        const fixtureLevels = gentle ? { ...levels, voice: Math.min(levels.voice, gentleProfile.suggestedLevel) } : levels;
+        if (gentle) setLevels(fixtureLevels);
         void runtime.startAuthored({ templateId: id, options, bed: levels.bed, recordEvaluation: record && !useFixture,
-            ...(!bedOnly || useFixture ? { mix: { mode, notes: useFixture || notes, chimes: useFixture || chimes, preparation, levels } } : {}) });
+            ...(!bedOnly || useFixture ? { mix: { mode, notes: useFixture || notes, chimes: useFixture || chimes,
+                preparation, levels: fixtureLevels, ...(gentle ? { playbackProfile: gentleProfile.id } : {}) } } : {}) });
     }
     function changeLevel(bus: keyof MixLevels, level: number) {
         const next = { ...levels, [bus]: level };
@@ -145,7 +151,8 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
                 <label key={bus} className="volume-control">{levelLabels[bus]} <input type="range" min="0" max="1" step=".01"
                     value={levels[bus]} onChange={e => changeLevel(bus, e.currentTarget.valueAsNumber)} /></label>)}
         </fieldset>
-        {fixture && <p>Engineering mix check with existing Marshall speech, a Soft Felt note and the short and original singing bowls.</p>}
+        {fixture && <p>{entranceCheck ? 'Narration entrance check with existing Marshall speech, a quiet lead-in, and gentle playback margins.' :
+            'Engineering mix check with existing Marshall speech, a Soft Felt note and the short and original singing bowls.'}</p>}
         <p aria-label="Authored elapsed and planned">{time(seconds)} / {time(fixture ? mixFixtureSeconds : program.durationMs / 1000)}</p>
         {current && <p aria-label="Current authored stage">{current.stage.role.replaceAll('-', ' ')}
             {current.stage.quiet ? ' · quiet interval' : ''}</p>}
@@ -163,6 +170,8 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
             </button>
             <button className="button" onClick={() => start(true)}
                 disabled={active || blocked || state.savePending || state.saved === false}>Play 21-second mix check</button>
+            <button className="button" onClick={() => start(true, true)}
+                disabled={active || blocked || state.savePending || state.saved === false}>Play narration entrance check</button>
             <button className="button" onClick={() => runtime.audio.pauseAuthored?.()} disabled={state.status !== 'playing'}>Pause</button>
             <button className="button" onClick={() => void runtime.audio.resumeAuthored?.()} disabled={!paused}>Resume</button>
             <button className="button" onClick={() => runtime.audio.stopAuthored?.()}

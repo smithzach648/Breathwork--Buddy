@@ -6,6 +6,8 @@ export type MixLevels = Record<'bed' | SupplementalBus, number>;
 export type PreparationChoices = { tuning: 'quiet' | 'hum'; space: 'room' | 'rebal' };
 export interface MixSelection {
     mode: 'preparation' | 'fixture';
+    sharedPreparationVoice?: boolean;
+    playbackProfile?: typeof import('./narration').gentleProfile.id;
     notes: boolean;
     chimes: boolean;
     preparation: PreparationChoices;
