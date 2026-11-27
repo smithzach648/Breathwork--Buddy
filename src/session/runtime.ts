@@ -16,6 +16,7 @@ import { BinauralController } from '../audio/binaural';
 import {resolveEnvironment,preferencesFromRecipe,recipeFromPreferences,type SoundRecipe} from '../meditation/environment';
 import type { JourneyConfig } from '../meditation-suite/model';
 import { previewActive } from '../audio/acoustic/r21/protocol';
+import { authoredActive, type AuthoredRequest } from '../audio/acoustic/r21/authored/protocol';
 export interface RuntimeAudio extends SessionAudio {
     unlock(preload?:boolean): Promise<void>;
     setPreferences(p: Preferences): void;
@@ -42,6 +43,13 @@ export interface RuntimeAudio extends SessionAudio {
     stopIntegratedPreview?(immediate?: boolean): void;
     interruptIntegratedPreview?(): void;
     setIntegratedPreviewLevel?(level: number): void;
+    startAuthored?(request: AuthoredRequest): Promise<void> | undefined;
+    pauseAuthored?(): void;
+    resumeAuthored?(): Promise<void> | undefined;
+    stopAuthored?(): void;
+    leaveAuthored?(): void;
+    naturalAuthored?(): void;
+    retryAuthoredSave?(): Promise<void> | undefined;
 }
 export interface RuntimeState {
     session: SessionState;
@@ -88,6 +96,7 @@ export class PracticeRuntime {
     private media(action: () => void) { try { action(); } catch { /* Long-media presentation can never interrupt session truth. */ } }
     private publish() { const session = this.engine.getState(); this.media(() => { this.background?.sync(session); this.background?.setDucking(this.audio.voiceActive?.() || false); }); this.media(()=>{this.noise?.sync(session);this.noise?.setDucking(this.audio.voiceActive?.() || false);}); this.media(()=>{this.binaural?.sync(session);this.binaural?.setDucking(this.audio.voiceActive?.() || false);}); this.state = { ...this.state, session, practiceBackgroundLevel:this.practiceBackgroundLevel, audio: this.audio.diagnostics(), saving: this.pending.size > 0 }; this.listeners.forEach(listener => listener()); }
     start(config: PracticeConfig, sound?: FrozenSound) {
+        this.audio.leaveAuthored?.();
         this.stopNoisePreview();
         if(!sound)config=withPracticeSound(withPracticeNarration(config,this.preferences),this.preferences);
         if (this.state.starting || this.engine.getState().status === 'running') throw new Error('Finish or stop the current practice first.');
@@ -111,7 +120,7 @@ export class PracticeRuntime {
         })();
     }
     cancelStart() { ++this.startGeneration; this.state = { ...this.state, starting: false }; this.publish(); }
-    async previewNarration(id:string){if(this.state.starting||this.engine.getState().status==='running')return false;this.stopNoisePreview();return await this.audio.previewNarration?.(id)??false;}
+    async previewNarration(id:string){if(authoredActive(this.state.audio.authored)||this.state.starting||this.engine.getState().status==='running')return false;this.stopNoisePreview();return await this.audio.previewNarration?.(id)??false;}
     breatheNaturally() { const session=this.engine.getState(); if(session.status!=='running'||session.snapshot?.config.kind!=='meditation-journey'||session.stage?.journeySection!=='breathwork')return;if(!this.naturalAdaptations.has(session.sessionId!))this.naturalAdaptations.set(session.sessionId!,session.elapsedMs/1000);this.audio.journeyNaturalBreathing?.();this.publish(); }
     setJourneyMix(mix:import('../meditation-suite/mix').ListenerMix){this.recordMixChange(mix);this.audio.setJourneyMix?.(mix);}
     private recordMixChange(mix:import('../meditation-suite/mix').ListenerMix){
@@ -132,17 +141,25 @@ export class PracticeRuntime {
     stopNoisePreview() { this.audio.stopIntegratedPreview?.(true);++this.previewGeneration;this.audio.stopPracticeTonePreview?.();this.audio.stopNarrationPreview?.();this.audio.stopAcousticPreview?.();this.audio.stopSignalPreview?.();if(this.previewTimer)clearTimeout(this.previewTimer);this.previewTimer=undefined;this.media(()=>this.noise?.stopPreview());this.media(()=>this.binaural?.stopPreview());this.media(()=>{if(this.background?.getState().preview)this.background.stop();});this.media(()=>this.noise?.setPreferences(this.preferences));this.media(()=>this.binaural?.setPreferences(this.preferences));this.media(()=>this.background?.setPreferences(this.preferences)); }
     startIntegratedPreview(programId: string) {
         const preview = this.state.audio.integratedPreview;
-        if (!preview || previewActive(preview) || this.state.starting || this.engine.getState().status === 'running') return;
+        if (!preview || previewActive(preview) || authoredActive(this.state.audio.authored) ||
+            this.state.starting || this.engine.getState().status === 'running') return;
         this.stopNoisePreview();
         this.media(() => this.background?.stop());
         return this.audio.startIntegratedPreview?.(programId);
     }
     stopIntegratedPreview() { this.audio.stopIntegratedPreview?.(); }
     setIntegratedPreviewLevel(level: number) { this.audio.setIntegratedPreviewLevel?.(level); }
+    startAuthored(request: AuthoredRequest) {
+        if (!this.state.audio.authored || authoredActive(this.state.audio.authored) || previewActive(this.state.audio.integratedPreview) ||
+            this.state.starting || this.engine.getState().status === 'running') return;
+        this.stopNoisePreview();
+        this.media(() => this.background?.stop());
+        return this.audio.startAuthored?.(request);
+    }
     setPracticeBackgroundLevel(level:number){if(!Number.isFinite(level)||level<0||level>1)throw new Error('Sound level must be between zero and one.');if(this.engine.getState().status!=='running')return;this.practiceBackgroundLevel=level;this.noise?.setPracticeLevel(level);this.background?.setPracticeLevel(level);this.publish();}
-    async previewPracticeTones(config:PracticeConfig){if(this.state.starting||this.engine.getState().status==='running')return 0;this.stopNoisePreview();const generation=++this.previewGeneration;await this.audio.unlock(false);if(generation!==this.previewGeneration||this.state.starting||this.engine.getState().status==='running')return 0;const seconds=this.audio.previewPracticeTones?.(config,this.preferences.recoveryHoldSound??'chords')??0;this.previewTimer=setTimeout(()=>this.stopNoisePreview(),seconds*1000+100);return seconds;}
-    async previewSignal(recipe:SoundRecipe) {if(this.engine.getState().status==='running'||this.state.starting)return;this.stopNoisePreview();const generation=++this.previewGeneration;await this.audio.unlock();await this.audio.readyForStart?.();if(generation===this.previewGeneration&&this.engine.getState().status!=='running')await this.audio.previewSignal?.(recipe);}
-    async previewNoise(recipe?:SoundRecipe) { if (this.engine.getState().status === 'running' || this.state.starting) return;this.stopNoisePreview(); const generation=++this.previewGeneration; await this.audio.unlock(!recipe?.acoustic);if(recipe?.acoustic){if(generation!==this.previewGeneration||this.engine.getState().status==='running'||this.state.starting)return;await this.audio.previewAcoustic?.(recipe.acoustic,()=>generation===this.previewGeneration&&this.engine.getState().status!=='running'&&!this.state.starting);if(generation!==this.previewGeneration||this.engine.getState().status==='running'||this.state.starting)return;if(recipe.source!=='none'){const companion=preferencesFromRecipe(this.preferences,recipe);this.background?.setPreferences(companion);this.background?.preview(recipe.source);}
+    async previewPracticeTones(config:PracticeConfig){if(authoredActive(this.state.audio.authored)||this.state.starting||this.engine.getState().status==='running')return 0;this.stopNoisePreview();const generation=++this.previewGeneration;await this.audio.unlock(false);if(generation!==this.previewGeneration||this.state.starting||this.engine.getState().status==='running')return 0;const seconds=this.audio.previewPracticeTones?.(config,this.preferences.recoveryHoldSound??'chords')??0;this.previewTimer=setTimeout(()=>this.stopNoisePreview(),seconds*1000+100);return seconds;}
+    async previewSignal(recipe:SoundRecipe) {if(authoredActive(this.state.audio.authored)||this.engine.getState().status==='running'||this.state.starting)return;this.stopNoisePreview();const generation=++this.previewGeneration;await this.audio.unlock();await this.audio.readyForStart?.();if(generation===this.previewGeneration&&this.engine.getState().status!=='running')await this.audio.previewSignal?.(recipe);}
+    async previewNoise(recipe?:SoundRecipe) { if (authoredActive(this.state.audio.authored) || this.engine.getState().status === 'running' || this.state.starting) return;this.stopNoisePreview(); const generation=++this.previewGeneration; await this.audio.unlock(!recipe?.acoustic);if(recipe?.acoustic){if(generation!==this.previewGeneration||this.engine.getState().status==='running'||this.state.starting)return;await this.audio.previewAcoustic?.(recipe.acoustic,()=>generation===this.previewGeneration&&this.engine.getState().status!=='running'&&!this.state.starting);if(generation!==this.previewGeneration||this.engine.getState().status==='running'||this.state.starting)return;if(recipe.source!=='none'){const companion=preferencesFromRecipe(this.preferences,recipe);this.background?.setPreferences(companion);this.background?.preview(recipe.source);}
         this.previewTimer=setTimeout(()=>this.stopNoisePreview(),20000);return;} if (generation===this.previewGeneration && this.engine.getState().status !== 'running' && !this.state.starting) {const p=recipe?preferencesFromRecipe(this.preferences,recipe):this.preferences;this.noise?.setPreferences(p);this.binaural?.setPreferences(p);this.background?.setPreferences(p);this.noise?.preview();this.binaural?.preview();if(p.meditation.music)this.background?.preview(p.background.source);this.previewTimer=setTimeout(()=>this.stopNoisePreview(),20000);} }
     private async save(result: SessionResult) {
         if (this.pending.has(result.id))

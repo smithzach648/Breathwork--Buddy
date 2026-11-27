@@ -6,6 +6,7 @@ import transport48 from './vendor/runtime/focus-21-48000.transport.json';
 import { defaultPreviewProgram, getProgramRate, type AcousticRate } from './registry';
 
 export { workletUrl };
+export const loadAuthoredAssets = () => import('./authored/assets');
 const reference = {
     44100: { launch: launch44, transport: transport44 },
     48000: { launch: launch48, transport: transport48 },

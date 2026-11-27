@@ -25,6 +25,9 @@ import type {ListenerMix} from '../meditation-suite/mix';
 import { integratedPreviewAvailable } from './acoustic/r21/feature';
 import { IntegratedPreview } from './acoustic/r21/preview';
 import type { PreviewState } from './acoustic/r21/protocol';
+import { previewActive } from './acoustic/r21/protocol';
+import { AuthoredPlayer, type IntegratedOutput } from './acoustic/r21/authored/player';
+import { authoredActive, type AuthoredRequest, type AuthoredStatus } from './acoustic/r21/authored/protocol';
 interface Track {
     softHold?:boolean;
     softScale?:number;
@@ -38,6 +41,7 @@ interface Track {
     end: number;
 }
 export interface AudioDiagnostics {
+    authored?: AuthoredStatus;
     integratedPreview?: PreviewState;
     signalLevel?:number;
     acoustic?:ReturnType<JourneyAudio['diagnostics']>;
@@ -79,6 +83,8 @@ export class BrowserAudio implements SessionAudio {
     private mediaInput?: AudioNode;
     private legacyInput?: GainNode;
     private integratedPreview = integratedPreviewAvailable ? new IntegratedPreview(() => this.notify()) : undefined;
+    private authored = integratedPreviewAvailable ? new AuthoredPlayer(() => this.notify()) : undefined;
+    private integratedOwner = false;
     private narrationPreview?:AudioBufferSourceNode;
     private narrationPreviewGeneration=0;
     private practiceResumeNatural=false;
@@ -87,29 +93,49 @@ export class BrowserAudio implements SessionAudio {
     environmentPort(): AudioEnvironmentPort | undefined { return this.context && this.buses.master ? { context: this.context, input: this.legacyInput ?? this.buses.master, mediaInput: this.mediaInput } : undefined; }
     subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
     private notify() { this.listeners.forEach(listener => listener()); }
-    diagnostics(): AudioDiagnostics { return { signalLevel:this.signals.currentLevel(),scheduled: this.scheduled, skipped: this.skipped, failures: [...this.failures], playing: this.tracks.size, state: this.context?.state || 'not initialized', ...(this.journeySession ? {journey:this.journeys.diagnostics()}: {}),...(this.acousticSession?{acoustic:this.journeys.diagnostics()}:{}),...(this.integratedPreview ? {integratedPreview:this.integratedPreview.state} : {}) }; }
-    startIntegratedPreview(programId: string) {
-        if (this.active || !this.integratedPreview) return;
-        return this.integratedPreview.start(programId, async () => {
-            await this.unlock(false);
-            const context = this.context, master = this.buses.master, legacy = this.legacyInput;
-            if (!context || !master || !legacy) return;
-            return { context, master, claim: () => {
-                legacy.gain.value = 0;
+    diagnostics(): AudioDiagnostics { return { signalLevel:this.signals.currentLevel(),scheduled: this.scheduled, skipped: this.skipped, failures: [...this.failures], playing: this.tracks.size, state: this.context?.state || 'not initialized', ...(this.journeySession ? {journey:this.journeys.diagnostics()}: {}),...(this.acousticSession?{acoustic:this.journeys.diagnostics()}:{}),...(this.integratedPreview ? {integratedPreview:this.integratedPreview.state} : {}), ...(this.authored ? { authored: this.authored.state } : {}) }; }
+    private integratedOutput = async (): Promise<IntegratedOutput | undefined> => {
+        await this.unlock(false);
+        const context = this.context, master = this.buses.master, legacy = this.legacyInput;
+        if (!context || !master || !legacy) return;
+        return { context, master, claim: () => {
+            if (this.integratedOwner || this.active) throw new Error('Another session owns the audio output.');
+            this.integratedOwner = true;
+            legacy.gain.value = 0;
+            if (this.mediaInput) {
+                master.disconnect(this.mediaInput);
+                master.connect(context.destination);
+            }
+            return () => {
                 if (this.mediaInput) {
-                    master.disconnect(this.mediaInput);
-                    master.connect(context.destination);
+                    master.disconnect(context.destination);
+                    master.connect(this.mediaInput);
                 }
-                return () => {
-                    if (this.mediaInput) {
-                        master.disconnect(context.destination);
-                        master.connect(this.mediaInput);
-                    }
-                    legacy.gain.value = 1;
-                };
-            } };
-        });
+                legacy.gain.value = 1;
+                this.integratedOwner = false;
+            };
+        } };
+    };
+    startIntegratedPreview(programId: string) {
+        if (this.active || authoredActive(this.authored?.state)) return;
+        return this.integratedPreview?.start(programId, this.integratedOutput);
     }
+    startAuthored(request: AuthoredRequest) {
+        if (this.active || previewActive(this.integratedPreview?.state)) return;
+        if (this.authored && this.context?.state === 'closed') {
+            this.context = undefined;
+            this.buses = {};
+            this.mediaInput = undefined;
+            this.legacyInput = undefined;
+        }
+        return this.authored?.start(request, this.preferences.volumes.master, this.integratedOutput);
+    }
+    pauseAuthored() { this.authored?.pause(); }
+    resumeAuthored() { return this.authored?.resume(); }
+    stopAuthored() { this.authored?.stop(); }
+    leaveAuthored() { this.authored?.leave(); }
+    naturalAuthored() { this.authored?.natural(); }
+    retryAuthoredSave() { return this.authored?.retrySave(); }
     stopIntegratedPreview(immediate = false) { this.integratedPreview?.stop(immediate); }
     interruptIntegratedPreview() { this.integratedPreview?.interrupt(); }
     setIntegratedPreviewLevel(level: number) { this.integratedPreview?.setLevel(level); }
@@ -129,14 +155,17 @@ export class BrowserAudio implements SessionAudio {
                     this.buses[bus]!.connect(this.legacyInput ?? this.buses.master);
                 }
                 this.setPreferences(this.preferences);
-                this.context.addEventListener('statechange', () => {
+                const ownerContext = this.context;
+                ownerContext.addEventListener('statechange', () => {
+                    if (this.context !== ownerContext) return;
                     if (this.context?.state === 'running') {
+                        this.authored?.runningAgain();
                         this.mapClock();
                         const scope = this.active?.scope;
                         if (scope && !this.active?.started)
                             this.enter({ ...scope, resuming: this.clock.now() - scope.start > 250 });
                     }
-                    else { this.interruptIntegratedPreview();this.stopPracticeTonePreview();this.stopNarrationPreview();this.stopTracks(); this.signals.stop(); this.journeys.suspend(); if (this.active) this.active = { ...this.active, epoch: ++this.epoch, started: false }; }
+                    else { this.authored?.interrupt();this.interruptIntegratedPreview();this.stopPracticeTonePreview();this.stopNarrationPreview();this.stopTracks(); this.signals.stop(); this.journeys.suspend(); if (this.active) this.active = { ...this.active, epoch: ++this.epoch, started: false }; }
                     this.notify();
                 });
             }
@@ -218,6 +247,7 @@ export class BrowserAudio implements SessionAudio {
         return loading;
     }
     beginSession(snapshot: PracticeSnapshot, start: number, sessionId: string) {
+        this.leaveAuthored();
         this.stopIntegratedPreview(true);
         this.stopPracticeTonePreview();this.snapshot=snapshot;this.practiceLiveMode=undefined;this.recoverySoundOverride=undefined;
         this.practiceResumeNatural=false;

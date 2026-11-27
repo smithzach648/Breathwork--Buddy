@@ -6,10 +6,12 @@ import { createServer } from 'node:http';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { checkAuthoredBrowser } from './check-authored-browser.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = resolve(process.argv[2] ?? '../tmp/phase-5b');
 const verifyRegistry = process.argv.includes('--registry');
+const verifyAuthored = process.argv.includes('--authored');
 const executable = process.env.BBW_CHROMIUM ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const base = '/Breathwork--Buddy/';
 const name = 'breathward-integrated-acoustic-r21';
@@ -36,7 +38,8 @@ async function serve(directory) {
         } catch { res.writeHead(404).end(); }
     });
     await new Promise(done => server.listen(0, '127.0.0.1', done));
-    return { server, url: `http://127.0.0.1:${server.address().port}${base}` };
+    return { server, url: `http://127.0.0.1:${server.address().port}${base}`,
+        switchDirectory: next => { directory = resolve(next); } };
 }
 
 async function eventually(check, timeout = 10000) {
@@ -359,6 +362,9 @@ try {
         await cdp.send('Page.navigate', { url });
         await eventually(() => evaluate(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`).catch(() => false));
     };
+    if (verifyAuthored) {
+        await checkAuthoredBrowser({ scratch, root, qa, preview, cdp, evaluate, call, navigate, eventually, result });
+    } else {
     await navigate(qa.url);
     const worklet = 'assets/' + (await readdir(join(scratch, 'qa/assets'))).find(file => /^worklet-.*\.js$/.test(file));
     for (const [rateString, fixture] of Object.entries(references)) {
@@ -561,6 +567,7 @@ try {
         assert.equal(await evaluate(`${selector}.disabled`), true);
         await evaluate("[...document.querySelector('#integrated-preview-title').closest('section').querySelectorAll('button')][1].click(); true", true);
         result.registryOffline = true;
+    }
     }
 } finally {
     await writeFile(join(scratch, 'browser-validation.json'), JSON.stringify(result, null, 2) + '\n');

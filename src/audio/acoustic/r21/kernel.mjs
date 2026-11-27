@@ -33,7 +33,7 @@ function makeField({ initial, curves_frames: operations }, fs) {
     };
 }
 
-function makeSOS(rows, state) {
+function makeSOS(rows, state, histories) {
     const coefficients = new Float64Array(rows.length * 5);
     const history = new Float64Array(rows.length * 4);
     for (let i = 0; i < rows.length; ++i) {
@@ -41,6 +41,7 @@ function makeSOS(rows, state) {
         coefficients.set([b0, b1, b2, a1, a2], i * 5);
         if (state) history.set([...state[i][0], ...state[i][1]], i * 4);
     }
+    histories.push(history);
     return (x, ear) => {
         for (let c = 0, z = ear; c < coefficients.length; c += 5, z += 4) {
             const y = coefficients[c] * x + history[z];
@@ -80,7 +81,8 @@ export function createRenderer(program, mode = "integrated", checkpoint = null) 
     const integrated = mode === "integrated";
     let pos = checkpoint?.frame ?? 0;
     let filterNum = 0;
-    const filter = rows => makeSOS(rows, checkpoint?.filter_state[filterNum++]);
+    const histories = [];
+    const filter = rows => makeSOS(rows, checkpoint?.filter_state[filterNum++], histories);
     const fields = Object.fromEntries(Object.entries(program.curves).map(([key, value]) => [key, makeField(value, program.fs)]));
     const tint = program.tilt.map(([pole, b]) => filter([[b, 0, 0, 1, -pole, 0]]));
     const hp = filter(program.hp);
@@ -107,7 +109,7 @@ export function createRenderer(program, mode = "integrated", checkpoint = null) 
         pink = hp(pink, ear);
         return integrated ? room(pink, cut, ear) + amount * body(pink, center, ear) : dry(pink, ear);
     }
-    return (left, right, toneOnly = false) => {
+    const render = (left, right, toneOnly = false) => {
         if (left.length !== right.length || pos + left.length > program.frames) throw new RangeError("Invalid output block");
         for (let i = 0; i < left.length; ++i, ++pos) {
             let l = 0;
@@ -143,4 +145,14 @@ export function createRenderer(program, mode = "integrated", checkpoint = null) 
             right[i] = (r * gain + (mid - side) * noiseGain) * trim;
         }
     };
+    // Transport calls this only after rendering has frozen. Normal DSP never copies history.
+    render.checkpoint = programSha256 => ({
+        schema: 'bbw.dsp.checkpoint/1.1.0', program_sha256: programSha256,
+        fs: program.fs, program_frames: program.frames, blend_mode: mode, frame: pos,
+        filter_state: histories.map(history => Array.from({ length: history.length / 4 }, (_, section) => {
+            const i = section * 4;
+            return [[history[i], history[i + 1]], [history[i + 2], history[i + 3]]];
+        })),
+    });
+    return render;
 }

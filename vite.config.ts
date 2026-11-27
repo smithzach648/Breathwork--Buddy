@@ -15,7 +15,7 @@ export default defineConfig(({ mode }) => ({
       load(id) {
         if (id !== '\0virtual:r21-preview-assets') return;
         if (mode === 'r21-preview' || mode === 'r21-qa')
-          return 'export { loadSealedAsset, workletUrl } from "/src/audio/acoustic/r21/assets.ts";';
+          return 'export { loadSealedAsset, loadAuthoredAssets, workletUrl } from "/src/audio/acoustic/r21/assets.ts";';
         return 'throw new Error("Integrated audio is unavailable in this build.");';
       },
     },

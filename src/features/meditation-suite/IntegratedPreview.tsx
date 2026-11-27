@@ -8,7 +8,7 @@ function timeLabel(seconds: number) {
     return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
 }
 
-export function IntegratedPreview({ runtime, state }: { runtime: PracticeRuntime; state: PreviewState }) {
+export function IntegratedPreview({ runtime, state, blocked = false }: { runtime: PracticeRuntime; state: PreviewState; blocked?: boolean }) {
     const active = previewActive(state);
     const [selected, setSelected] = useState(defaultPreviewProgram);
     const program = previewPrograms.find(value => value.id === selected) ?? previewPrograms[0];
@@ -27,7 +27,7 @@ export function IntegratedPreview({ runtime, state }: { runtime: PracticeRuntime
         <label className="volume-control">Acoustic bed volume <input type="range" min="0" max="1" step="0.01" value={state.level}
             onChange={event => runtime.setIntegratedPreviewLevel(event.currentTarget.valueAsNumber)} /></label>
         <div>
-            <button className="button primary" disabled={active} onClick={() => void runtime.startIntegratedPreview(program.id)}>Start</button>{' '}
+            <button className="button primary" disabled={active || blocked} onClick={() => void runtime.startIntegratedPreview(program.id)}>Start</button>{' '}
             <button className="button" disabled={!active || state.status === 'stopping'} onClick={() => runtime.stopIntegratedPreview()}>Stop</button>
         </div>
         {state.status === 'preparing' && <p role="status">Verifying the sealed audio program…</p>}

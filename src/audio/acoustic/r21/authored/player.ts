@@ -1,0 +1,281 @@
+import { supportedRate, verifySealedLaunch } from '../launch';
+import { validateCheckpoint, type VerifiedLaunch } from '../vendor/runtime/checked_renderer.mjs';
+import { authoredProcessor, rendererVersion, transportVersion, verifyAuthoredScore, type AuthoredLaunch } from './contract';
+import type { AuthoredCheckpoint, ClockPosition, Trace } from './clock';
+import type { AuthoredCommand, AuthoredCommandName, AuthoredEvent, AuthoredRequest, AuthoredStatus } from './protocol';
+import { authoredResult, saveAuthoredEvaluation, type AuthoredResult } from './result';
+
+export interface IntegratedOutput {
+    context: AudioContext;
+    master: GainNode;
+    claim(): () => void;
+}
+interface Session {
+    request: AuthoredRequest;
+    output?: IntegratedOutput;
+    release?: () => void;
+    node?: AudioWorkletNode;
+    bed?: GainNode;
+    verified?: VerifiedLaunch;
+    launch?: AuthoredLaunch;
+    deadline?: ReturnType<typeof setTimeout>;
+    checkpoint?: AuthoredCheckpoint;
+    suspend?: Promise<void>;
+    manualSuspend?: boolean;
+    id?: string;
+    startedAt?: string;
+    eligible: number;
+    cancelled: number;
+}
+
+const idle: AuthoredStatus = { status: 'idle', eligibleEvents: 0, cancelledEvents: 0 };
+export class AuthoredPlayer {
+    state: AuthoredStatus = idle;
+    private session?: Session;
+    private pending?: AuthoredResult;
+    private modules = new WeakMap<AudioContext, Promise<void>>();
+    constructor(private readonly changed: () => void,
+        private readonly persist = saveAuthoredEvaluation, private readonly diagnostic: (entry: Trace) => void = () => {}) {}
+
+    private update(next: Partial<AuthoredStatus>) {
+        this.state = { ...this.state, ...next };
+        this.changed();
+    }
+    private send(session: Session, type: AuthoredCommandName) {
+        session.node?.port.postMessage({ type } satisfies AuthoredCommand);
+    }
+    private release(session: Session) {
+        if (this.session !== session) return false;
+        this.session = undefined;
+        clearTimeout(session.deadline);
+        if (session.node) {
+            this.send(session, 'dispose');
+            session.node.port.onmessage = null;
+            session.node.port.close();
+            session.node.onprocessorerror = null;
+            session.node.disconnect();
+        }
+        session.bed?.disconnect();
+        session.release?.();
+        session.checkpoint = undefined;
+        return true;
+    }
+    private failed(session: Session, error: unknown) {
+        if (this.release(session)) this.update({ status: 'failed', resumeAvailable: false, recovering: false,
+            problem: error instanceof Error ? error.message : 'Authored playback is unavailable.' });
+    }
+    private position(session: Session, position: ClockPosition) {
+        if (!session.launch || !Number.isSafeInteger(position.frame) ||
+            position.frame < (this.state.position?.frame ?? 0) || position.frame > session.launch.frames)
+            throw new Error('The authored renderer acknowledgement is invalid.');
+        return { position, eligibleEvents: session.eligible, cancelledEvents: session.cancelled };
+    }
+    private checkpoint(session: Session, checkpoint: AuthoredCheckpoint, position: ClockPosition) {
+        if (!session.verified || !session.launch || checkpoint.schema !== 'bbw.authored-active-checkpoint/1.0.0' ||
+            checkpoint.rendererVersion !== rendererVersion || checkpoint.clockVersion !== transportVersion ||
+            checkpoint.transportSha256 !== session.launch.transportSha256 || checkpoint.renderer.frame !== position.frame ||
+            checkpoint.naturalAt !== position.naturalAt || !Number.isSafeInteger(checkpoint.nextReservation) ||
+            checkpoint.nextReservation < 0 || checkpoint.nextReservation > 160 ||
+            !Array.isArray(checkpoint.emitted) || checkpoint.emitted.length > checkpoint.nextReservation)
+            throw new Error('The authored checkpoint cannot be verified.');
+        validateCheckpoint(session.verified, 'integrated', checkpoint.renderer);
+        return checkpoint;
+    }
+    async start(request: AuthoredRequest, masterLevel: number, unlock: () => Promise<IntegratedOutput | undefined>) {
+        if (this.session || this.state.savePending || this.pending) return;
+        const session: Session = { request: structuredClone(request), eligible: 0, cancelled: 0 };
+        this.session = session;
+        this.state = idle;
+        this.update({ status: 'preparing' });
+        session.deadline = setTimeout(() => this.failed(session, new Error('Authored audio preparation timed out.')), 10000);
+        try {
+            const output = await unlock();
+            if (this.session !== session) return;
+            if (output?.context.state !== 'running') throw new Error('Unlock audio to start the authored evaluation.');
+            const context = output.context;
+            const rate = context.sampleRate;
+            if (!supportedRate(rate)) throw new Error('This authored journey requires a 44.1 or 48 kHz audio output.');
+            session.output = output;
+            const { loadSealedAsset, loadAuthoredAssets } = await import('virtual:r21-preview-assets');
+            const { authoredWorkletUrl, compileAuthored } = await loadAuthoredAssets();
+            if (this.session !== session) return;
+            const { templateId, options, bed } = session.request;
+            const { launch, scoreText } = compileAuthored(templateId, rate, options, bed, masterLevel);
+            const program = await loadSealedAsset(templateId, rate);
+            if (this.session !== session) return;
+            const [verified] = await Promise.all([
+                verifySealedLaunch(program, rate, undefined, templateId),
+                verifyAuthoredScore(launch, scoreText, rate),
+            ]);
+            if (this.session !== session) return;
+            session.launch = launch;
+            session.verified = verified;
+            let module = this.modules.get(context);
+            if (!module) {
+                module = context.audioWorklet.addModule(authoredWorkletUrl);
+                this.modules.set(context, module);
+            }
+            try { await module; }
+            catch (error) { this.modules.delete(context); throw error; }
+            if (this.session !== session) return;
+            const node = new AudioWorkletNode(context, authoredProcessor, { numberOfInputs: 0, outputChannelCount: [2] });
+            session.node = node;
+            node.onprocessorerror = () => this.failed(session, new Error('The authored audio processor failed. Start again.'));
+            node.port.onmessage = ({ data }: MessageEvent<AuthoredEvent>) => {
+                if (this.session !== session) return;
+                try { this.receive(session, data); }
+                catch (error) { this.failed(session, error); }
+            };
+            node.port.postMessage({ type: 'prepare', launch, scoreText, program } satisfies AuthoredCommand);
+        } catch (error) { this.failed(session, error); }
+    }
+    private receive(session: Session, data: AuthoredEvent) {
+        if (data.type === 'fault') { this.failed(session, new Error(data.error)); return; }
+        if (data.type === 'trace') {
+            const entry = data.entry;
+            if (entry.type === 'cue') {
+                if (entry.disposition === 'eligible') session.eligible++;
+                else session.cancelled++;
+            }
+            this.diagnostic(entry);
+            return;
+        }
+        const next = this.position(session, data.position);
+        if (data.type === 'state' && data.status === 'ready') {
+            if (this.state.status !== 'preparing' || session.output?.context.state !== 'running')
+                throw new Error('Authored audio stopped during preparation.');
+            const { context, master, claim } = session.output;
+            const bed = context.createGain();
+            bed.gain.value = session.launch!.bed;
+            session.bed = bed;
+            session.release = claim();
+            session.node!.connect(bed);
+            bed.connect(master);
+            session.id = crypto.randomUUID();
+            session.startedAt = new Date().toISOString();
+            clearTimeout(session.deadline);
+            this.update({ ...next, launch: session.launch, status: 'ready' });
+            this.send(session, 'start');
+        } else if (data.type === 'frozen') {
+            if (this.state.status === 'stopping') return;
+            if (data.reason === 'interruption') {
+                if (!this.state.recovering || session.output?.context.state !== 'suspended') {
+                    this.loseInterruption(session);
+                    return;
+                }
+                session.checkpoint = this.checkpoint(session, data.checkpoint, data.position);
+                clearTimeout(session.deadline);
+                this.update({ ...next, status: 'interrupted', resumeAvailable: true, recovering: false,
+                    problem: 'Playback was interrupted. Resume when ready.' });
+                return;
+            }
+            if (this.state.status !== 'pausing') return;
+            session.checkpoint = this.checkpoint(session, data.checkpoint, data.position);
+            session.manualSuspend = true;
+            session.suspend = session.output!.context.suspend().catch(() => {});
+            this.update({ ...next, status: 'paused', resumeAvailable: true });
+        } else if (data.type === 'terminal') {
+            if (this.state.status !== 'ready' && !session.startedAt) throw new Error('The authored journey never started.');
+            const outcome = authoredResult(session.id!, session.startedAt!, session.launch!, data.position, data.outcome);
+            this.release(session);
+            this.update({ ...next, status: outcome.outcome, resumeAvailable: false });
+            if (session.request.recordEvaluation) {
+                this.pending = outcome;
+                void this.retrySave();
+            }
+        } else if (data.type === 'state') {
+            if (this.state.recovering || (this.state.status === 'stopping' && data.status !== 'stopping')) return;
+            this.update({ ...next, status: data.status, resumeAvailable: data.status === 'interrupted',
+                ...(data.status === 'playing' ? { problem: undefined } : {}) });
+        } else {
+            this.update(next);
+        }
+    }
+    pause() {
+        const session = this.session;
+        if (!session || this.state.status !== 'playing') return;
+        this.update({ status: 'pausing' });
+        this.send(session, 'pause');
+    }
+    async resume() {
+        const session = this.session;
+        if (!session?.checkpoint || !session.output || !this.state.resumeAvailable) return;
+        try {
+            this.checkpoint(session, session.checkpoint, this.state.position!);
+            this.update({ status: 'resuming', resumeAvailable: false, problem: undefined });
+            await session.suspend;
+            if (this.session !== session || this.state.status !== 'resuming') return;
+            await session.output.context.resume();
+            if (this.session !== session || this.state.status !== 'resuming') return;
+            session.manualSuspend = false;
+            session.checkpoint = undefined;
+            if (session.bed) session.bed.gain.value = session.launch!.bed;
+            this.send(session, 'resume');
+        } catch (error) { this.failed(session, error); }
+    }
+    stop() {
+        const session = this.session;
+        if (!session) {
+            if (this.state.status === 'interrupted') this.update({ status: 'idle', problem: undefined });
+            return;
+        }
+        if (this.state.status === 'preparing' || this.state.recovering ||
+            (this.state.status === 'ready' && !this.state.position?.frame)) {
+            this.leave();
+            return;
+        }
+        if (this.state.status === 'stopping') return;
+        this.update({ status: 'stopping', resumeAvailable: false });
+        this.send(session, 'stop');
+        if (session.manualSuspend || session.output?.context.state === 'suspended') {
+            void Promise.resolve(session.suspend).then(async () => {
+                if (this.session === session && session.output?.context.state === 'suspended')
+                    await session.output.context.resume();
+            }).catch(error => this.failed(session, error));
+        }
+    }
+    natural() {
+        const session = this.session;
+        if (session && this.state.status === 'playing') this.send(session, 'natural');
+    }
+    interrupt() {
+        const session = this.session;
+        if (!session?.output) return;
+        const context = session.output.context;
+        if (session.manualSuspend && context.state !== 'closed') return;
+        if (context.state === 'closed' || !['playing', 'pausing', 'paused', 'resuming', 'interrupted'].includes(this.state.status)) {
+            this.loseInterruption(session);
+        } else if (context.state === 'suspended' && !this.state.recovering && !session.checkpoint && session.bed) {
+            session.bed.gain.value = 0;
+            this.update({ status: 'interrupted', recovering: true, resumeAvailable: false,
+                problem: 'Playback was interrupted. Checking the frozen audio position.' });
+            session.deadline = setTimeout(() => this.loseInterruption(session), 750);
+            this.send(session, 'interrupt');
+        } else if (!this.state.recovering && !session.checkpoint) this.loseInterruption(session);
+    }
+    runningAgain() {
+        const session = this.session;
+        if (session && this.state.recovering) this.loseInterruption(session);
+    }
+    private loseInterruption(session: Session) {
+        if (this.release(session)) this.update({ status: 'interrupted', recovering: false, resumeAvailable: false,
+            problem: 'Exact audio state could not be recovered. Restart from the beginning or end this evaluation.' });
+    }
+    leave() {
+        const session = this.session;
+        if (session && this.release(session)) this.update({ ...idle, launch: undefined, position: undefined, problem: undefined,
+            resumeAvailable: false, recovering: false });
+    }
+    async retrySave() {
+        const result = this.pending;
+        if (!result || this.state.savePending) return;
+        this.update({ savePending: true, problem: undefined });
+        try {
+            await this.persist(result);
+            this.pending = undefined;
+            this.update({ savePending: false, saved: true });
+        } catch {
+            this.update({ savePending: false, saved: false, problem: 'The evaluation record was not saved. Retry when ready.' });
+        }
+    }
+}
