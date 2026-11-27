@@ -1,0 +1,411 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFile, readdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createCheckedRenderer, verifyLaunch } from '../src/audio/acoustic/r21/vendor/runtime/checked_renderer.mjs';
+import { createRenderer } from '../src/audio/acoustic/r21/vendor/engine/r2/validation/r2_core.mjs';
+
+async function captureCombined({ loader, id, rate, mode, options, levels, checkpoint, stopAt, control, fault, timed, seconds }) {
+    const context = new AudioContext({ sampleRate: rate });
+    const { loadAuthoredAssets, loadSealedAsset } = await import(new URL(loader, location.href));
+    const { compileAuthored, authoredWorkletUrl, preloadAuthoredMix } = await loadAuthoredAssets();
+    const { launch, scoreText } = compileAuthored(id, rate, options, levels.bed, 1);
+    const program = await loadSealedAsset(id, rate);
+    const score = JSON.parse(scoreText);
+    const selection = { mode, levels, notes: true, chimes: true, preparation: { tuning: 'quiet', space: 'room' } };
+    let node, oscillatorClock, workerUrl;
+    const originalFetch = globalThis.fetch;
+    try {
+        if (fault) globalThis.fetch = (url, init) => String(url).includes(fault.url) ?
+            (fault.stall ? new Promise(() => {}) : Promise.resolve(new Response('broken optional asset'))) : originalFetch(url, init);
+        const { mix, missing } = await preloadAuthoredMix(context, score, selection);
+        globalThis.fetch = originalFetch;
+        const loaded = mix.assets.map(asset => ({
+            id: asset.id, frames: asset.left.length, channels: asset.right ? 2 : 1,
+        }));
+        const decodedBytes = loaded.reduce((total, asset) => total + asset.frames * asset.channels * 4, 0);
+        const inspect = seconds < 30;
+        const firstOffsets = {};
+        for (const asset of mix.assets) firstOffsets[asset.id] = asset.left.findIndex(value => value !== 0);
+        const begin = performance.now();
+        let clock;
+        if (timed) {
+            clock = new SharedArrayBuffer(8);
+            workerUrl = URL.createObjectURL(new Blob([`
+                onmessage=({data})=>{
+                    const slot=new BigInt64Array(data), start=performance.now();
+                    postMessage('ready');
+                    while(true) Atomics.store(slot,0,BigInt(Math.floor((performance.now()-start)*1000)));
+                };
+            `], { type: 'text/javascript' }));
+            oscillatorClock = new Worker(workerUrl);
+            await new Promise((resolve, reject) => {
+                const deadline = setTimeout(() => reject(new Error('Combined timing clock did not initialize')), 3000);
+                oscillatorClock.onmessage = () => { clearTimeout(deadline); resolve(); };
+                oscillatorClock.postMessage(clock);
+            });
+        }
+        await context.audioWorklet.addModule(authoredWorkletUrl);
+        await context.resume();
+        node = new AudioWorkletNode(context, 'breathward-authored-r21-v1', { numberOfInputs: 0, outputChannelCount: [2] });
+        const master = context.createGain();
+        node.connect(master).connect(context.destination);
+        const notices = [];
+        const traces = [];
+        let terminal, commanded = false, complete;
+        const data = await new Promise((resolve, reject) => {
+            const deadline = setTimeout(() => reject(new Error('Combined capture deadline')), (seconds + 25) * 1000);
+            const fail = message => { clearTimeout(deadline); reject(new Error(message)); };
+            node.onprocessorerror = () => fail('Combined processor failed');
+            node.port.onmessage = ({ data }) => {
+                if (data.type === 'fault') fail(data.error);
+                if (data.type === 'trace') traces.push(data.entry);
+                if (data.type === 'terminal') terminal = data;
+                if (data.type === 'state') {
+                    notices.push([data.status, data.position.frame]);
+                    if (data.status === 'ready') node.port.postMessage({ type: 'start' });
+                }
+                if (data.type === 'progress' && !commanded && control) {
+                    commanded = true;
+                    node.port.postMessage(control === 'muteVoice' ? { type: 'levels', levels: { ...levels, voice: 0 } } : { type: control });
+                }
+                if (data.type === 'progress' && !inspect) globalThis.combinedMeasure =
+                    { rate, frame: data.position.frame, stage: data.position.stage.role };
+                if (data.type === 'frozen') {
+                    notices.push([data.reason === 'pause' ? 'paused' : 'interrupted', data.position.frame]);
+                    node.port.postMessage({ type: 'resume' });
+                }
+                if (data.type === 'capture') {
+                    clearTimeout(deadline);
+                    complete = performance.now();
+                    resolve(data);
+                }
+            };
+            node.port.postMessage({ type: 'prepare', launch, scoreText, program, mix,
+                capture: { checkpoint, length: inspect ? Math.ceil(seconds * rate) : 1, buses: inspect, audit: !inspect, timingClock: clock,
+                    stopFrame: stopAt } }, mix.assets.flatMap(asset => asset.right ? [asset.left.buffer, asset.right.buffer] : [asset.left.buffer]));
+        });
+        oscillatorClock?.terminate();
+        oscillatorClock = undefined;
+        const { raw, output, buses, timings, ...counters } = data;
+        const stats = [...timings.slice(10)].sort((a, b) => a - b);
+        const timing = timed ? {
+            count: stats.length, zero: stats.filter(x => x === 0).length, max: stats.at(-1),
+            p95: stats[Math.ceil(stats.length * .95) - 1], p99: stats[Math.ceil(stats.length * .99) - 1],
+            quantum: 1000 * counters.quantum / rate,
+        } : undefined;
+        const result = { ...counters, loaded, missing, decodedBytes, firstOffsets, timing, elapsedSeconds: (complete - begin) / 1000,
+            terminal: [terminal.outcome, terminal.position.frame], notices, traces };
+        if (!inspect) return result;
+        const encode = samples => {
+            const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
+            let data = '';
+            for (let i = 0; i < bytes.length; i += 8192) data += String.fromCharCode(...bytes.subarray(i, i + 8192));
+            return btoa(data);
+        };
+        const peaks = [], first = [], last = [];
+        let nonfinite = 0;
+        for (const samples of [...buses, ...output]) {
+            let peak = 0, onset = -1, final = -1;
+            for (let i = 0; i < samples.length; i++) {
+                const value = samples[i];
+                if (!Number.isFinite(value)) nonfinite++;
+                peak = Math.max(peak, Math.abs(value));
+                if (value !== 0) {
+                    if (onset < 0) onset = i + data.startFrame;
+                    final = i + data.startFrame;
+                }
+            }
+            peaks.push(peak);
+            first.push(onset);
+            last.push(final);
+        }
+        const [voiceL, voiceR, noteL, noteR, signalL, signalR, bedL, bedR, bedGain] = buses;
+        let minimumBedGain = 1, stereoError = 0, sumError = 0, signalStereo = 0, firstDucked = -1, lastDucked = -1;
+        const state = Object.fromEntries(notices);
+        const fadeLength = terminal.position.frame - state.stopping;
+        const interleaved = new Float32Array(output[0].length * 2);
+        for (let i = 0; i < output[0].length; i++) {
+            const frame = i + data.startFrame;
+            minimumBedGain = Math.min(minimumBedGain, bedGain[i]);
+            if (bedGain[i] < 1) {
+                if (firstDucked < 0) firstDucked = frame;
+                lastDucked = frame;
+            }
+            signalStereo = Math.max(signalStereo, Math.abs(signalL[i] - signalR[i]));
+            stereoError = Math.max(stereoError, Math.abs(bedL[i] - raw[0][i] * bedGain[i]), Math.abs(bedR[i] - raw[1][i] * bedGain[i]));
+            let gain = 1;
+            if (frame >= state.stopping) gain = fadeLength < 2 ? 0 : .5 + .5 * Math.cos(Math.PI * (frame - state.stopping) / (fadeLength - 1));
+            else if (frame >= state.pausing && frame < state.paused) gain = 1 - (frame - state.pausing) / (state.paused - state.pausing - 1);
+            else if (frame >= state.resuming && frame < state.resuming + Math.round(rate * .08))
+                gain = (frame - state.resuming) / (Math.round(rate * .08) - 1);
+            sumError = Math.max(sumError, Math.abs(output[0][i] - (voiceL[i] + noteL[i] + signalL[i] + bedL[i]) * gain),
+                Math.abs(output[1][i] - (voiceR[i] + noteR[i] + signalR[i] + bedR[i]) * gain));
+            interleaved[i * 2] = output[0][i];
+            interleaved[i * 2 + 1] = output[1][i];
+        }
+        return { ...result, peaks, first, last, nonfinite, minimumBedGain, firstDucked, lastDucked, stereoError, signalStereo, sumError,
+            final: [output[0].at(-1), output[1].at(-1)], pcm: encode(interleaved),
+            raw: raw.map(encode) };
+    } finally {
+        globalThis.fetch = originalFetch;
+        node?.port.close();
+        node?.disconnect();
+        oscillatorClock?.terminate();
+        if (workerUrl) URL.revokeObjectURL(workerUrl);
+        await context.close();
+    }
+}
+
+const read = async path => JSON.parse(await readFile(path, 'utf8'));
+
+function trackMixResources() {
+    const Context = AudioContext, NativeNode = AudioWorkletNode;
+    const stats = globalThis.mixResources = { contexts: 0, created: 0, released: 0, active: 0, maxActive: 0,
+        allocation: [], transfers: [], voiceLevel: null };
+    globalThis.AudioContext = class extends Context {
+        constructor(options) { super(options); stats.contexts++; }
+    };
+    globalThis.AudioWorkletNode = class extends NativeNode {
+        constructor(context, name, options) {
+            super(context, name, options);
+            if (name !== 'breathward-authored-r21-v1') return;
+            stats.created++;
+            stats.maxActive = Math.max(stats.maxActive, ++stats.active);
+            const port = this.port, post = port.postMessage.bind(port), close = port.close.bind(port);
+            port.postMessage = (message, transfer = []) => {
+                if (message.type === 'levels') stats.voiceLevel = message.levels.voice;
+                if (message.type !== 'prepare' || !message.mix) return post(message, transfer);
+                stats.allocation.push(transfer.reduce((count, buffer) => count + buffer.byteLength, 0));
+                post(message, transfer);
+                stats.transfers.push(transfer.every(buffer => buffer.byteLength === 0));
+            };
+            port.close = () => { stats.released++; stats.active--; close(); };
+        }
+    };
+}
+
+export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, evaluate, call, navigate, eventually,
+    result, sustained, complete, timingOnly, appOnly }) {
+    const loader = 'assets/' + (await readdir(join(scratch, 'qa/assets'))).find(file => /^_virtual_r21-preview-assets-.*\.js$/.test(file));
+    const registry = join(root, 'src/audio/acoustic/r21/registry');
+    const id = complete ? 'living-substrate.warmth-returns' : 'settle-into-support';
+    const { programs } = await read(join(registry, 'programs.json'));
+    const reference = await read(join(root, 'src/test/fixtures/phase-5b-r21-reference.json'));
+    const windows = await read(join(scratch, '../phase-5c/generated/native-reference.json'));
+    const levels = { bed: 1, voice: 1, note: 1, signal: 1 };
+    const options = { breath: '5-5', guidance: 'guided', intent: 'neutral', chime: true, note: true,
+        ...(complete ? { register: 'plain' } : {}) };
+    const ffmpeg = process.env.BBW_FFMPEG ?? join(scratch, '../phase-5a/tooling/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe');
+    result.combined = [];
+    if (!appOnly) await navigate(qa.url);
+    const rates = sustained && process.env.BBW_SUSTAIN_RATE ? [Number(process.env.BBW_SUSTAIN_RATE)] : [44100, 48000];
+    for (const rate of appOnly ? [] : rates) {
+        const launches = await read(join(registry, `launches-${rate}.json`));
+        const programFor = name => launches[programs.find(item => item.id === name).rates[rate].programSha256];
+        const program = programFor(id);
+        const base = { loader, id, rate, mode: 'preparation', options, levels };
+        async function run(name, config) {
+            console.log(JSON.stringify({ starting: name, rate, seconds: config.seconds }));
+            const ticker = sustained ? setInterval(() => {
+                void evaluate('globalThis.combinedMeasure').then(measure => console.log(JSON.stringify({ progress: name, ...measure }))).catch(() => {});
+            }, 60000) : undefined;
+            let captured;
+            try { captured = await call(captureCombined, [{ ...base, ...config }], true); }
+            finally { clearInterval(ticker); }
+            const { pcm, raw, ...response } = captured;
+            const row = { name, ...response };
+            result.combined.push(row);
+            if (!pcm) console.log(JSON.stringify({ ...row, traces: undefined }));
+            assert.equal(response.rate, rate);
+            assert.equal(response.gaps, 0);
+            assert.equal(response.processed, response.terminal[1] - response.startFrame);
+            if (pcm) {
+                assert.equal(response.frames, response.processed);
+                assert.equal(response.nonfinite, 0);
+                assert(response.stereoError < 3e-7);
+                assert(response.sumError < 3e-7, `Common gain error: ${response.sumError}`);
+                assert.deepEqual(response.final, [0, 0]);
+                const file = join(scratch, `combined-${name}-${rate}.f32le`);
+                await writeFile(file, Buffer.from(pcm, 'base64'));
+                const ebur = spawnSync(ffmpeg, ['-hide_banner', '-f', 'f32le', '-ar', String(rate), '-ac', '2', '-i', file,
+                    '-af', 'ebur128=peak=true:framelog=verbose', '-f', 'null', '-'], { encoding: 'utf8' });
+                assert.equal(ebur.status, 0, ebur.error?.message ?? ebur.stderr);
+                const measured = /True peak:\s*Peak:\s*(-?(?:\d+(?:\.\d+)?|inf)) dBFS/.exec(ebur.stderr);
+                assert(measured, ebur.stderr);
+                row.truePeakDbtp = Number(measured[1]);
+                assert(row.truePeakDbtp <= -3);
+                const [left, right] = raw.map(bytes => Buffer.from(bytes, 'base64'));
+                const expected = [new Float32Array(left.length / 4), new Float32Array(right.length / 4)];
+                createRenderer(JSON.parse(programFor(config.id ?? id).program_json), 'integrated', config.checkpoint)(...expected);
+                row.rawError = Math.max(...[left, right].map((ear, ch) =>
+                    expected[ch].reduce((error, value, i) => Math.max(error, Math.abs(value - ear.readFloatLE(i * 4))), 0)));
+                assert(row.rawError <= 3e-7);
+            }
+            if (pcm) console.log(JSON.stringify({ ...row, traces: undefined }));
+            return row;
+        }
+        if (sustained) {
+            const requested = complete ? program.frames / rate : Number(process.env.BBW_SUSTAIN_SECONDS ?? 900);
+            const repetitions = complete ? 1 : Number(process.env.BBW_SUSTAIN_REPEATS ?? 2);
+            assert([44100, 48000].includes(rate) && Number.isInteger(requested) && requested >= 30 &&
+                Number.isInteger(repetitions) && repetitions >= 1);
+            for (let i = 1; i <= repetitions; i++) {
+                const stopAt = complete ? undefined : rate * requested;
+                const row = await run(`realtime-${i}`, { seconds: requested + 5, stopAt });
+                assert(row.processed >= rate * requested);
+                assert(row.loaded.length >= 7 && row.missing.length === 0);
+                assert(row.elapsedSeconds >= requested * .99);
+                assert.equal(row.audit.nonfinite, 0);
+                assert.equal(row.audit.protectedSupplementalPeak, 0);
+                assert.equal(row.audit.protectedGainDeviation, 0);
+                if (requested >= 555) assert.equal(row.audit.protectedFrames, rate * 90);
+                if (complete) assert.deepEqual(row.terminal, ['completed', program.frames]);
+            }
+            continue;
+        }
+        for (let i = 1; i <= 2; i++) {
+            const row = await run(`overlap-${i}`, { mode: 'fixture', seconds: 12, stopAt: rate * 7, timed: true });
+            assert.deepEqual(row.missing, []);
+            assert.equal(row.loaded.length, 4);
+            assert(row.peaks.slice(0, 8).every(x => x > 0));
+            assert(row.first[0] === row.firstOffsets['suite.ecb.familiar.v2']);
+            assert(row.first[2] === row.firstOffsets['felt.inhale']);
+            assert(row.first[4] === row.firstOffsets['signals.bowl-short.1']);
+            assert.equal(row.signalStereo, 0); // Both supplied files tested here are dual mono.
+            assert(row.last[2] > 5 * rate && row.last[4] > 5 * rate);
+            assert(Math.abs(row.minimumBedGain - 10 ** (-3 / 20)) < 1e-6);
+            assert.equal(row.terminal[1] - Object.fromEntries(row.notices).stopping, 4 * rate);
+        }
+        if (timingOnly) {
+            const quiet = reference[rate].cases.find(item => item.label === 'protected entry').checkpoint;
+            await run('protected-timing', { id: 'maps-and-margins', checkpoint: quiet, seconds: 6, stopAt: quiet.frame + rate, timed: true });
+            const transition = windows.find(item => item.rate === rate && item.name === 'transition') ??
+                windows.find(item => item.rate === rate && item.name === 'return');
+            await run('return-or-transition-timing', { id: transition.id, checkpoint: transition.checkpoint, seconds: 8,
+                stopAt: transition.checkpoint.frame + rate * 3, timed: true, options: { ...options, register: 'plain' } });
+            continue;
+        }
+        const voiceOff = await run('voice-off', { mode: 'fixture', seconds: 6, stopAt: rate, options: { ...options, guidance: 'off' } });
+        assert.equal(voiceOff.minimumBedGain, 1);
+        assert.equal(voiceOff.peaks[0], 0);
+        const fault = { url: 'suite.ecb.familiar.v2.mp3' };
+        const missing = await run('bad-voice', { mode: 'fixture', seconds: 6, stopAt: rate, fault });
+        assert.deepEqual(missing.missing, ['suite.ecb.familiar.v2']);
+        assert.equal(missing.minimumBedGain, 1);
+        assert.equal(missing.peaks[0], 0);
+        const delayed = await run('slow-voice', { mode: 'fixture', seconds: 6, stopAt: rate, fault: { ...fault, stall: true } });
+        assert.deepEqual(delayed.missing, ['suite.ecb.familiar.v2']);
+        assert.equal(delayed.minimumBedGain, 1);
+        assert.equal(delayed.peaks[0], 0);
+        const muted = await run('live-voice-mute', { mode: 'fixture', seconds: 7, stopAt: rate * 2, control: 'muteVoice' });
+        assert(muted.last[0] > rate * .25 && muted.last[0] < rate * .5);
+        assert(muted.last[2] > rate * .8 && muted.last[4] > rate * 2);
+        assert(muted.lastDucked < rate);
+        const paused = await run('pause-voice', { mode: 'fixture', seconds: 7, stopAt: rate * 2, control: 'pause' });
+        const positions = Object.fromEntries(paused.notices);
+        assert.equal(positions.paused - positions.pausing, Math.round(rate * .08));
+        assert.equal(positions.resuming, positions.paused);
+        assert(paused.last[0] < positions.paused);
+        const interrupted = await run('interrupt-voice', { mode: 'fixture', seconds: 7, stopAt: rate * 2, control: 'interrupt' });
+        const interruption = Object.fromEntries(interrupted.notices);
+        assert.equal(interruption.resuming, interruption.interrupted);
+        assert(interrupted.last[0] < interruption.interrupted && interrupted.lastDucked < interruption.interrupted);
+        const normal = createCheckedRenderer(await verifyLaunch(program), 'integrated');
+        const scratchLeft = new Float32Array(4096), scratchRight = new Float32Array(4096);
+        let frame = 0;
+        function warm(to) {
+            while (frame < to) {
+                const count = Math.min(to - frame, scratchLeft.length);
+                normal(scratchLeft.subarray(0, count), scratchRight.subarray(0, count));
+                frame += count;
+            }
+            return normal.checkpoint(program.program_sha256);
+        }
+        const chime = await run('scored-chime', { checkpoint: warm(120 * rate - 512), seconds: 10, stopAt: 125 * rate });
+        assert.deepEqual(chime.missing, []);
+        assert.equal(chime.first[4], 120 * rate + chime.firstOffsets['signals.bowl-short.1']);
+        assert(chime.last[4] < 126 * rate);
+        assert.equal(chime.peaks[0], 0);
+        const voice = await run('scored-body', { checkpoint: warm(145 * rate - 512), seconds: 12, stopAt: 152 * rate });
+        assert.equal(voice.first[0], 145 * rate + voice.firstOffsets['suite.body.face.v2']);
+        assert.equal(voice.firstDucked, 145 * rate);
+        assert(voice.lastDucked < 155 * rate && voice.lastDucked >= 151 * rate);
+        const natural = await run('scored-natural', { checkpoint: warm(155 * rate - 512), seconds: 11,
+            stopAt: Math.round(161 * rate), control: 'natural' });
+        const cancellation = natural.traces.find(item => item.type === 'cancel-bus' && item.reason === 'natural');
+        assert.equal(natural.first[2], 155 * rate + natural.firstOffsets['felt.inhale']);
+        assert(natural.last[2] >= cancellation.frame && natural.last[2] < cancellation.frame + Math.round(.025 * rate));
+        assert(natural.traces.some(item => item.id?.endsWith('-exhale.note') && item.disposition === 'cancelled'));
+        const hold = await run('scored-hold', { checkpoint: warm(157 * rate - 512), seconds: 6, stopAt: 158 * rate,
+            options: { ...options, breath: '4-4-6' } });
+        assert.deepEqual(hold.missing, []);
+        assert.equal(hold.first[2], 157 * rate + hold.firstOffsets['felt.hold-in']);
+        assert(hold.last[2] < 157 * rate + Math.round(1.2 * rate));
+        const protectedEntry = reference[rate].cases.find(item => item.label === 'protected entry').checkpoint;
+        const protectedExit = reference[rate].cases.find(item => item.label === 'protected exit').checkpoint;
+        for (const [name, checkpoint] of [['protected-entry', protectedEntry], ['protected-exit', protectedExit]]) {
+            assert.equal(checkpoint.program_sha256, programFor('maps-and-margins').program_sha256);
+            const quiet = await run(name, { id: 'maps-and-margins', checkpoint, seconds: 6, stopAt: checkpoint.frame + rate, timed: true });
+            assert.deepEqual(quiet.peaks.slice(0, 6), [0, 0, 0, 0, 0, 0]);
+            assert.equal(quiet.minimumBedGain, 1);
+            assert(quiet.peaks[6] > 0 && quiet.peaks[7] > 0);
+            const carrierL = new Float32Array(quiet.frames), carrierR = new Float32Array(quiet.frames);
+            createRenderer(JSON.parse(programFor('maps-and-margins').program_json), 'integrated', checkpoint)(carrierL, carrierR, true);
+            const protectedA = Math.max(0, 465 * rate - quiet.startFrame), protectedB = Math.min(quiet.frames, 555 * rate - quiet.startFrame);
+            for (let i = protectedA; i < protectedB; i++) assert(carrierL[i] === 0 && carrierR[i] === 0);
+        }
+        const terminal = windows.find(item => item.rate === rate && item.end);
+        const finish = await run('terminal-stop', { id: terminal.id, checkpoint: terminal.checkpoint,
+            seconds: 1, stopAt: terminal.checkpoint.frame, options: { ...options, register: 'plain' } });
+        assert.deepEqual(finish.terminal, ['ended-early', programFor(terminal.id).frames]);
+    }
+    if (sustained) result.sustainedPass = true;
+    else if (!appOnly) result.performancePass = result.combined.filter(row => row.timing).every(({ timing }) =>
+        timing.p95 <= timing.quantum * .5 && timing.p99 <= timing.quantum * .75 && timing.zero < timing.count * .02);
+    if (!sustained && !timingOnly) {
+        const tracker = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${trackMixResources})()` });
+        await navigate(preview.url + '#meditate');
+        await eventually(() => evaluate("navigator.serviceWorker.getRegistration().then(r=>r?.active?.state==='activated')"), 25000);
+        await cdp.send('Page.reload');
+        await eventually(() => evaluate("navigator.serviceWorker.controller!==null && !!document.querySelector('#authored-transport-title')"));
+        await cdp.send('Network.enable');
+        await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+        const origin = await evaluate('performance.timeOrigin');
+        await cdp.send('Page.reload');
+        await eventually(() => evaluate(`performance.timeOrigin !== ${origin} && !!document.querySelector('#authored-transport-title')`).catch(() => false));
+        const section = "document.querySelector('#authored-transport-title').closest('section')";
+        const press = caption => evaluate(`[...${section}.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(caption)}).click(); true`, true);
+        const status = label => eventually(() => evaluate(`[...${section}.querySelectorAll('[role=status]')].some(x=>x.textContent===${JSON.stringify(label)})`));
+        for (let i = 0; i < 2; i++) {
+            await press('Play 21-second mix check');
+            await status('playing');
+            assert.equal(await evaluate(`${section}.textContent.includes('Some preparation audio is unavailable')`), false);
+            if (i === 0) {
+                await evaluate(`(() => {
+                    const label = [...${section}.querySelectorAll('label')].find(x => x.textContent.trim() === 'Voice');
+                    const slider = label.querySelector('input[type=range]');
+                    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(slider, '0.42');
+                    slider.dispatchEvent(new Event('input', { bubbles: true }));
+                })()`);
+                await eventually(() => evaluate('mixResources.voiceLevel === 0.42'));
+                await press('Pause');
+                await status('paused');
+                await press('Resume');
+                await status('playing');
+                await press('Stop');
+                await status('ended early');
+            } else {
+                await eventually(() => evaluate(`${section}.textContent.includes('Mix check finished.')`), 25000);
+            }
+        }
+        assert.equal(await evaluate("indexedDB.databases().then(dbs=>dbs.some(db=>db.name==='breathwork-buddy-authored-evaluation-v1'))"), false);
+        const ownership = await evaluate('mixResources');
+        assert.deepEqual([ownership.contexts, ownership.created, ownership.released, ownership.active, ownership.maxActive], [1, 2, 2, 0, 1]);
+        assert.deepEqual(ownership.transfers, [true, true]);
+        assert(ownership.allocation[0] > 0 && ownership.allocation[0] === ownership.allocation[1]);
+        await cdp.send('Page.removeScriptToEvaluateOnNewDocument', tracker);
+        result.combinedApp = { freshInstall: true, offlineCachedAudio: true, repeatedPlayback: true, pauseResume: true,
+            savedFixture: false, ownership };
+    }
+}

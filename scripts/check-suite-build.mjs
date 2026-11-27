@@ -15,6 +15,9 @@ for(const name of ['prepare-worker','suite-worklet']){const asset=files.find(fil
 const js=files.filter(file=>file.endsWith('.js')&&!/sw\.js|workbox-/.test(file)).map(file=>fs.readFileSync(file,'utf8')).join('\n');
 assert.ok(!/acoustic-laboratory-v1|Build a journey|Export journey JSON/.test(js),'standalone lab UI/player excluded');
 assert.ok(!/routineQA|suiteQA|localhost:4187/.test(js),'QA excluded');
+assert.ok(!/Authored Transport Evaluation|bbw\.authored-orchestration|fixture-note|protectedWindow/.test(js) &&
+  files.every(file=>!/(authored-worklet|_virtual_r21-preview-assets|launches-44|launches-48)/.test(path.basename(file))),
+  'authored evaluation assets, inventory and processor excluded');
 const manifest=JSON.parse(fs.readFileSync('dist/manifest.webmanifest','utf8'));
 assert.equal(manifest.scope,'/Breathwork--Buddy/');assert.equal(manifest.start_url,manifest.scope);
 const report={immutableAssets:immutable.length,sharedAcousticCoreIncluded:true,labPlayerAndUIExcluded:true,qaExcluded:true,workletAndWorkerCached:true,files:files.map(file=>({path:path.relative('dist',file),sha256:hash(fs.readFileSync(file))}))};

@@ -1,5 +1,7 @@
 import type { RendererCheckpoint, RenderStereo } from '../vendor/runtime/checked_renderer.mjs';
 import { rendererVersion, transportVersion, type AuthoredScore, type CueBus, type Stage } from './contract';
+import type { AuthoredMix } from './orchestration';
+import { pacingVoiceReservation } from './mix-config';
 
 export type ClockStatus = 'ready' | 'playing' | 'pausing' | 'paused' | 'resuming' | 'interrupted' | 'stopping' | 'completed' | 'ended-early';
 export type Outcome = 'completed' | 'ended-early';
@@ -12,6 +14,7 @@ export interface ClockPosition {
     readonly stage: { id: string; role: string; quiet: boolean };
     readonly naturalAt: number | null;
     readonly canOverride: boolean;
+    readonly pacingPhase?: 'inhale' | 'hold' | 'exhale';
 }
 export interface AuthoredCheckpoint {
     readonly schema: 'bbw.authored-active-checkpoint/1.0.0';
@@ -27,7 +30,7 @@ type Capture = (left: Float32Array, right: Float32Array, stage: 'raw' | 'output'
 export type ClockNotice = { type: 'state'; status: ClockStatus; position: ClockPosition } |
     { type: 'progress'; position: ClockPosition } |
     { type: 'terminal'; outcome: Outcome; position: ClockPosition };
-interface Ramp { length: number; offset: number; from: number; to: number }
+interface Ramp { length: number; offset: number; from: number; to: number; cosine: boolean }
 
 export class AuthoredClock {
     status: ClockStatus = 'ready';
@@ -41,10 +44,13 @@ export class AuthoredClock {
     private nextProgress: number;
     private held?: AuthoredCheckpoint;
     private readonly reservations;
+    private readonly pacing;
     private readonly lastPacingFrame: number;
     private readonly terminalStart: number;
     private readonly pauseFrames: number;
     private readonly progressFrames: number;
+    private readonly endFrame: number;
+    private readonly fixtureFade: number;
 
     constructor(
         private readonly score: AuthoredScore,
@@ -54,11 +60,15 @@ export class AuthoredClock {
         private readonly notify: (notice: ClockNotice) => void,
         private readonly trace: (entry: Trace) => void,
         startFrame = 0,
+        private readonly mix?: AuthoredMix,
     ) {
         this.frame = startFrame;
+        this.endFrame = mix?.evaluationEnd ?? score.frames;
+        this.fixtureFade = mix?.evaluationEnd ? this.endFrame - score.rate : Infinity;
         this.reservations = [...score.reservations].sort((a, b) => a.start_frame - b.start_frame);
-        this.lastPacingFrame = this.reservations.reduce((last, event) =>
-            event.bus === 'breath_clock' ? event.start_frame : last, -1);
+        this.pacing = this.reservations.filter(event => event.bus === 'breath_clock');
+        const lastPacing = this.pacing.at(-1);
+        this.lastPacingFrame = lastPacing ? mix ? lastPacing.end_frame - 1 : lastPacing.start_frame : -1;
         this.terminalStart = score.acoustic.at(-1)!.start_frame;
         this.pauseFrames = Math.round(.08 * score.rate);
         this.progressFrames = Math.floor(score.rate / 4);
@@ -73,10 +83,15 @@ export class AuthoredClock {
         const next = this.reservations.findIndex(e => e.start_frame >= frame);
         return next < 0 ? this.reservations.length : next;
     }
+    get framePosition() { return this.frame; }
     position(): ClockPosition {
         const stage = this.score.stages[this.stageAt(this.frame)];
+        const pacing = this.mix && !this.mix.evaluationEnd && this.naturalAt === null ?
+            this.pacing.find(event => event.start_frame <= this.frame && this.frame < event.end_frame) : undefined;
+        const pacingPhase = pacing?.id.endsWith('-inhale') ? 'inhale' : pacing?.id.endsWith('-exhale') ? 'exhale' :
+            pacing ? 'hold' : undefined;
         return { frame: this.frame, stage: { id: stage.id, role: stage.role, quiet: stage.quiet }, naturalAt: this.naturalAt,
-            canOverride: this.naturalAt === null && this.frame <= this.lastPacingFrame };
+            canOverride: this.naturalAt === null && this.frame <= this.lastPacingFrame, ...(pacingPhase ? { pacingPhase } : {}) };
     }
     private state(status: ClockStatus) {
         this.status = status;
@@ -87,10 +102,11 @@ export class AuthoredClock {
         this.state('playing');
     }
     private cancel(scope: 'pacing' | 'supplemental', reason: 'natural' | 'pause' | 'stop' | 'interrupt') {
+        this.mix?.cancel(this.frame, reason);
         this.trace({ type: 'cancel-bus', frame: this.frame, scope, reason });
     }
-    private setRamp(to: number, limit: number) {
-        this.ramp = { length: Math.min(limit, this.score.frames - this.frame), offset: 0, from: this.gain, to };
+    private setRamp(to: number, limit: number, cosine = false) {
+        this.ramp = { length: Math.min(limit, this.endFrame - this.frame), offset: 0, from: this.gain, to, cosine };
     }
     pause() {
         if (this.status !== 'playing' && this.status !== 'resuming') return;
@@ -127,7 +143,8 @@ export class AuthoredClock {
             throw new Error('The active checkpoint is stale or mismatched.');
         this.renderer = this.restore(held.renderer);
         this.held = undefined;
-        if (this.score.frames - this.frame < this.pauseFrames) {
+        this.mix?.resume();
+        if (this.endFrame - this.frame < this.pauseFrames) {
             this.gain = 1;
             this.state('playing');
         } else {
@@ -150,7 +167,9 @@ export class AuthoredClock {
             this.end('ended-early');
             return;
         }
-        if (this.frame >= this.terminalStart) {
+        if (this.mix) {
+            this.setRamp(0, this.score.rate * 4, true);
+        } else if (this.frame >= this.terminalStart) {
             // The authored finish is already under its own envelope.
             if (this.gain < 1) this.setRamp(1, this.pauseFrames);
             else this.ramp = undefined;
@@ -179,7 +198,8 @@ export class AuthoredClock {
             this.nextReservation++;
             if (event.start_frame < this.frame) continue; // Slot belongs to an earlier exact render interval.
             const cancelled = commandCancels ||
-                (this.naturalAt !== null && (event.bus === 'breath_clock' || event.bus === 'note'));
+                (this.naturalAt !== null && (event.bus === 'breath_clock' || event.bus === 'note' ||
+                    (!!this.mix && event.id === pacingVoiceReservation)));
             if (!cancelled) this.emitted.push(event.id);
             this.trace({ type: 'cue', id: event.id, bus: event.bus, frame: event.start_frame,
                 expires: event.end_frame, disposition: cancelled ? 'cancelled' : 'eligible' });
@@ -187,15 +207,19 @@ export class AuthoredClock {
     }
     private applyGain(left: Float32Array, right: Float32Array, count: number) {
         let ramp = this.ramp;
-        if (!ramp && this.gain === 1) return;
+        if (!ramp && this.gain === 1 && this.frame + count <= this.fixtureFade) return;
         for (let i = 0; i < count; i++) {
             if (ramp) {
-                const fraction = ramp.length > 1 ? ramp.offset / (ramp.length - 1) : 1;
+                let fraction = ramp.length > 1 ? ramp.offset / (ramp.length - 1) : 1;
+                if (ramp.cosine) fraction = .5 - .5 * Math.cos(Math.PI * fraction);
                 this.gain = ramp.from + (ramp.to - ramp.from) * fraction;
                 if (++ramp.offset === ramp.length) this.ramp = ramp = undefined;
             }
-            left[i] *= this.gain;
-            right[i] *= this.gain;
+            const frame = this.frame + i;
+            const fixtureGain = frame < this.fixtureFade ? 1 :
+                .5 + .5 * Math.cos(Math.PI * (frame - this.fixtureFade) / (this.endFrame - this.fixtureFade - 1));
+            left[i] *= this.gain * fixtureGain;
+            right[i] *= this.gain * fixtureGain;
         }
     }
     render(left: Float32Array, right: Float32Array, capture?: Capture) {
@@ -206,13 +230,14 @@ export class AuthoredClock {
             return 0;
         }
         const rampEndsClock = this.status === 'pausing' || (this.status === 'stopping' && this.ramp?.to === 0);
-        const length = Math.min(left.length, this.score.frames - this.frame,
+        const length = Math.min(left.length, this.endFrame - this.frame,
             rampEndsClock && this.ramp ? this.ramp.length - this.ramp.offset : Infinity);
         const l = length === left.length ? left : left.subarray(0, length);
         const r = length === right.length ? right : right.subarray(0, length);
         this.dispatch(this.frame + length);
         this.renderer(l, r);
         capture?.(l, r, 'raw', length);
+        this.mix?.render(l, r, this.frame, length);
         this.applyGain(l, r, length);
         capture?.(l, r, 'output', length);
         if (length < left.length) {
@@ -220,8 +245,11 @@ export class AuthoredClock {
             right.fill(0, length);
         }
         this.frame += length;
-        if (this.frame === this.score.frames) this.end('completed');
-        else if (!this.ramp && this.status === 'pausing') this.state('paused');
+        if (this.frame === this.endFrame) this.end(this.mix && this.status === 'stopping' ? 'ended-early' : 'completed');
+        else if (!this.ramp && this.status === 'pausing') {
+            this.mix?.paused();
+            this.state('paused');
+        }
         else if (!this.ramp && this.status === 'resuming') this.state('playing');
         else if (!this.ramp && this.status === 'stopping' && this.gain === 0) this.end('ended-early');
         else if (this.frame >= this.nextProgress) {

@@ -1,20 +1,27 @@
 import type { TimingOptions, AuthoredLaunch } from './contract';
 import type { AuthoredCheckpoint, ClockNotice, ClockPosition, Trace } from './clock';
+import type { MixLevels, MixSelection } from './mix-config';
+import type { PreparedMix } from './orchestration';
 
 export interface AuthoredRequest {
     templateId: string;
     options: TimingOptions;
     bed: number;
     recordEvaluation: boolean;
+    mix?: MixSelection;
 }
 export interface DiagnosticCapture {
     length: number;
     checkpoint?: unknown;
     timingClock?: SharedArrayBuffer;
+    buses?: boolean;
+    audit?: boolean;
+    stopFrame?: number;
 }
 export type AuthoredCommandName = 'start' | 'pause' | 'resume' | 'stop' | 'natural' | 'interrupt' | 'dispose';
 export type AuthoredCommand = { type: AuthoredCommandName } |
-    { type: 'prepare'; launch: AuthoredLaunch; scoreText: string; program: unknown; capture?: DiagnosticCapture };
+    { type: 'levels'; levels: MixLevels } |
+    { type: 'prepare'; launch: AuthoredLaunch; scoreText: string; program: unknown; capture?: DiagnosticCapture; mix?: PreparedMix };
 export type AuthoredEvent = ClockNotice |
     { type: 'frozen'; reason: 'pause' | 'interruption'; position: ClockPosition; checkpoint: AuthoredCheckpoint } |
     { type: 'trace'; entry: Trace } |
@@ -29,6 +36,8 @@ export interface AuthoredStatus {
     eligibleEvents: number;
     cancelledEvents: number;
     problem?: string;
+    missingAssets?: readonly string[];
+    mixMode?: MixSelection['mode'];
     saved?: boolean;
     savePending?: boolean;
 }

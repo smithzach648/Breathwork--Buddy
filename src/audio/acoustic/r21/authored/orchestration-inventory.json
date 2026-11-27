@@ -1,0 +1,246 @@
+{
+  "schema": "bbw.authored-orchestration/1.0.0",
+  "decodedCounts": "Native Chromium 158 gapless decode at 44.1 and 48 kHz. Actual decoded frame count is validated within one frame for other resampler endpoint rounding.",
+  "assets": [
+    {
+      "id": "suite.body.face.v2",
+      "version": "2",
+      "cue": "Soften the face",
+      "bus": "voice",
+      "sha256": "6e357c760af2cc9d3efe4380988e8a95a794907a485f928cf0f8e9f4816fa247",
+      "approved": true,
+      "permission": "Existing approved app recording. Reuse limited to the identified local evaluation slots.",
+      "decodedFrames": {
+        "44100": 239904,
+        "48000": 261120
+      },
+      "drySeconds": 5.44,
+      "effectTailMs": 0,
+      "duckTailMs": 650,
+      "reservations": [
+        "body-cue-1"
+      ],
+      "fallback": "Keep the reservation for quiet progressive relaxation."
+    },
+    {
+      "id": "suite.body.shoulders.v2",
+      "version": "2",
+      "cue": "Rest shoulders, arms and hands",
+      "bus": "voice",
+      "sha256": "ff0d184fb9d874a7de0f26dd06b3e9a2e2774f45aa29bb867d03e42a29b6df15",
+      "approved": true,
+      "permission": "Existing approved app recording. Reuse limited to the identified local evaluation slots.",
+      "decodedFrames": {
+        "44100": 305172,
+        "48000": 332160
+      },
+      "drySeconds": 6.92,
+      "effectTailMs": 0,
+      "duckTailMs": 650,
+      "reservations": [
+        "body-cue-2"
+      ],
+      "fallback": "Keep the reservation for quiet progressive relaxation."
+    },
+    {
+      "id": "suite.body.breath.v2",
+      "version": "2",
+      "cue": "Notice breathing and release effort",
+      "bus": "voice",
+      "sha256": "edf0eda6d343436f3f5198d51d4c944e3129a876668ff9a0d172734d287e0b71",
+      "approved": true,
+      "permission": "Existing approved app recording. Reuse limited to the identified local evaluation slots.",
+      "decodedFrames": {
+        "44100": 340452,
+        "48000": 370560
+      },
+      "drySeconds": 7.72,
+      "effectTailMs": 0,
+      "duckTailMs": 650,
+      "reservations": [
+        "body-cue-3"
+      ],
+      "fallback": "Keep the reservation for quiet progressive relaxation."
+    },
+    {
+      "id": "suite.body.back.v2",
+      "version": "2",
+      "cue": "Notice support under the back and hips",
+      "bus": "voice",
+      "sha256": "30813ffb1be44bf7d2fa0c37e099a925c5250042f4be5b36c1d96512388342d2",
+      "approved": true,
+      "permission": "Existing approved app recording. Reuse limited to the identified local evaluation slots.",
+      "decodedFrames": {
+        "44100": 308700,
+        "48000": 336000
+      },
+      "drySeconds": 7,
+      "effectTailMs": 0,
+      "duckTailMs": 650,
+      "reservations": [
+        "body-cue-4"
+      ],
+      "fallback": "Keep the reservation for quiet progressive relaxation."
+    },
+    {
+      "id": "suite.body.legs.v2",
+      "version": "2",
+      "cue": "Relax the legs and feet",
+      "bus": "voice",
+      "sha256": "1e7670de3eae6668d56cfd6829b7bc3925c1d8cc0ce2510865c78eab274bf084",
+      "approved": true,
+      "permission": "Existing approved app recording. Reuse limited to the identified local evaluation slots.",
+      "decodedFrames": {
+        "44100": 204624,
+        "48000": 222720
+      },
+      "drySeconds": 4.64,
+      "effectTailMs": 0,
+      "duckTailMs": 650,
+      "reservations": [
+        "body-cue-5"
+      ],
+      "fallback": "Keep the reservation for quiet progressive relaxation."
+    },
+    {
+      "id": "suite.ecb.familiar.v2",
+      "version": "2",
+      "cue": "Existing familiar ECB engineering example",
+      "bus": "voice",
+      "sha256": "19381f7e985cb76ce083a07e02a06d3aa306a3c5a9e6cb2bc58d36be740103e7",
+      "approved": true,
+      "permission": "Existing approved app recording. Reuse limited to the identified local evaluation slots.",
+      "decodedFrames": {
+        "44100": 512266,
+        "48000": 557568
+      },
+      "drySeconds": 11.616009070294785,
+      "effectTailMs": 0,
+      "duckTailMs": 650,
+      "reservations": [
+        "fixture-voice"
+      ],
+      "fallback": "Quiet with no ducking."
+    },
+    {
+      "id": "signals.bowl-short.1",
+      "version": "1",
+      "cue": "Soft preparation chime",
+      "bus": "signal",
+      "sha256": "a48919e9c4dde8d492123fa2ad9cdc762cd87d9a90f7270ee395541848b4a42e",
+      "approved": true,
+      "permission": "Existing approved app edit of the user-supplied singing bowl.",
+      "decodedFrames": {
+        "44100": 198450,
+        "48000": 216000
+      },
+      "drySeconds": 4.5,
+      "effectTailMs": 0,
+      "duckTailMs": 0,
+      "reservations": [
+        "technique-bowl",
+        "tuning-bowl",
+        "fixture-chime"
+      ],
+      "fallback": "Quiet signal slot."
+    },
+    {
+      "id": "signals.bowl",
+      "version": "original",
+      "cue": "Original user-supplied singing bowl",
+      "bus": "signal",
+      "sha256": "a51cd3515750342723df6db5322878534b11e9661be69d7f73241b0a8ffda1ee",
+      "approved": true,
+      "permission": "User-supplied local app recording. Original bowl restricted to the engineering fixture; too long for six-second preparations.",
+      "decodedFrames": {
+        "44100": 660972,
+        "48000": 719425
+      },
+      "drySeconds": 14.988027210884354,
+      "effectTailMs": 0,
+      "duckTailMs": 0,
+      "reservations": [
+        "fixture-bowl"
+      ],
+      "fallback": "Quiet signal slot."
+    },
+    {
+      "id": "felt.inhale",
+      "version": "authored-soft-felt/1",
+      "cue": "Phase onset inhale",
+      "bus": "note",
+      "sha256": null,
+      "approved": true,
+      "permission": "Existing application Soft Felt synthesis. Rendered at device rate.",
+      "decodedFrames": {
+        "44100": 37926,
+        "48000": 41280
+      },
+      "drySeconds": 0.86,
+      "effectTailMs": 0,
+      "duckTailMs": 0,
+      "reservations": [
+        "group-*-cycle-*-inhale.note",
+        "fixture-note",
+        "fixture-note-bowl"
+      ],
+      "fallback": "Silent pacing reservation."
+    },
+    {
+      "id": "felt.hold-in",
+      "version": "authored-soft-felt/1",
+      "cue": "Phase onset hold-in",
+      "bus": "note",
+      "sha256": null,
+      "approved": true,
+      "permission": "Existing application Soft Felt synthesis. Rendered at device rate.",
+      "decodedFrames": {
+        "44100": 37926,
+        "48000": 41280
+      },
+      "drySeconds": 0.86,
+      "effectTailMs": 0,
+      "duckTailMs": 0,
+      "reservations": [
+        "group-*-cycle-*-hold.note"
+      ],
+      "fallback": "Silent pacing reservation."
+    },
+    {
+      "id": "felt.exhale",
+      "version": "authored-soft-felt/1",
+      "cue": "Phase onset exhale",
+      "bus": "note",
+      "sha256": null,
+      "approved": true,
+      "permission": "Existing application Soft Felt synthesis. Rendered at device rate.",
+      "decodedFrames": {
+        "44100": 37926,
+        "48000": 41280
+      },
+      "drySeconds": 0.86,
+      "effectTailMs": 0,
+      "duckTailMs": 0,
+      "reservations": [
+        "group-*-cycle-*-exhale.note"
+      ],
+      "fallback": "Silent pacing reservation."
+    }
+  ],
+  "unavailable": [
+    {
+      "scope": "Focus Practice and Living Substrate",
+      "cues": [
+        "ecb-guide",
+        "technique-intro",
+        "tuning-guide",
+        "space-guide",
+        "affirmation-guide",
+        "entry-guide-reservation",
+        "collection-specific practice and return cues"
+      ],
+      "approval": "New authored recordings pending approval. Existing legacy speech has no mapped authorization for these slots.",
+      "fallback": "Keep the exact reservation quiet. Show general preparation instructions only."
+    }
+  ]
+}

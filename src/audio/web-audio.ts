@@ -135,6 +135,7 @@ export class BrowserAudio implements SessionAudio {
     stopAuthored() { this.authored?.stop(); }
     leaveAuthored() { this.authored?.leave(); }
     naturalAuthored() { this.authored?.natural(); }
+    setAuthoredLevels(levels: import('./acoustic/r21/authored/mix-config').MixLevels) { this.authored?.levels(levels); }
     retryAuthoredSave() { return this.authored?.retrySave(); }
     stopIntegratedPreview(immediate = false) { this.integratedPreview?.stop(immediate); }
     interruptIntegratedPreview() { this.integratedPreview?.interrupt(); }

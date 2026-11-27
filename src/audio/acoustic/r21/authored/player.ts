@@ -3,7 +3,8 @@ import { validateCheckpoint, type VerifiedLaunch } from '../vendor/runtime/check
 import { authoredProcessor, rendererVersion, transportVersion, verifyAuthoredScore, type AuthoredLaunch } from './contract';
 import type { AuthoredCheckpoint, ClockPosition, Trace } from './clock';
 import type { AuthoredCommand, AuthoredCommandName, AuthoredEvent, AuthoredRequest, AuthoredStatus } from './protocol';
-import { authoredResult, saveAuthoredEvaluation, type AuthoredResult } from './result';
+import { authoredResult, saveAuthoredEvaluation, type AuthoredResult, type EvaluationMix } from './result';
+import type { MixLevels } from './mix-config';
 
 export interface IntegratedOutput {
     context: AudioContext;
@@ -26,6 +27,8 @@ interface Session {
     startedAt?: string;
     eligible: number;
     cancelled: number;
+    preload?: AbortController;
+    orchestration?: EvaluationMix;
 }
 
 const idle: AuthoredStatus = { status: 'idle', eligibleEvents: 0, cancelledEvents: 0 };
@@ -48,6 +51,7 @@ export class AuthoredPlayer {
         if (this.session !== session) return false;
         this.session = undefined;
         clearTimeout(session.deadline);
+        session.preload?.abort();
         if (session.node) {
             this.send(session, 'dispose');
             session.node.port.onmessage = null;
@@ -86,7 +90,7 @@ export class AuthoredPlayer {
         const session: Session = { request: structuredClone(request), eligible: 0, cancelled: 0 };
         this.session = session;
         this.state = idle;
-        this.update({ status: 'preparing' });
+        this.update({ status: 'preparing', mixMode: request.mix?.mode });
         session.deadline = setTimeout(() => this.failed(session, new Error('Authored audio preparation timed out.')), 10000);
         try {
             const output = await unlock();
@@ -97,13 +101,13 @@ export class AuthoredPlayer {
             if (!supportedRate(rate)) throw new Error('This authored journey requires a 44.1 or 48 kHz audio output.');
             session.output = output;
             const { loadSealedAsset, loadAuthoredAssets } = await import('virtual:r21-preview-assets');
-            const { authoredWorkletUrl, compileAuthored } = await loadAuthoredAssets();
+            const { authoredWorkletUrl, compileAuthored, preloadAuthoredMix } = await loadAuthoredAssets();
             if (this.session !== session) return;
             const { templateId, options, bed } = session.request;
             const { launch, scoreText } = compileAuthored(templateId, rate, options, bed, masterLevel);
             const program = await loadSealedAsset(templateId, rate);
             if (this.session !== session) return;
-            const [verified] = await Promise.all([
+            const [verified, { score }] = await Promise.all([
                 verifySealedLaunch(program, rate, undefined, templateId),
                 verifyAuthoredScore(launch, scoreText, rate),
             ]);
@@ -118,6 +122,16 @@ export class AuthoredPlayer {
             try { await module; }
             catch (error) { this.modules.delete(context); throw error; }
             if (this.session !== session) return;
+            let preloaded;
+            if (session.request.mix) {
+                session.preload = new AbortController();
+                preloaded = await preloadAuthoredMix(context, score, session.request.mix, session.preload.signal);
+                if (this.session !== session) return;
+                session.preload = undefined;
+                session.orchestration = { version: preloaded.mix.version, selection: preloaded.mix.selection,
+                    loadedAssets: preloaded.mix.assets.map(asset => asset.id) };
+                this.update({ missingAssets: preloaded.missing });
+            }
             const node = new AudioWorkletNode(context, authoredProcessor, { numberOfInputs: 0, outputChannelCount: [2] });
             session.node = node;
             node.onprocessorerror = () => this.failed(session, new Error('The authored audio processor failed. Start again.'));
@@ -126,7 +140,8 @@ export class AuthoredPlayer {
                 try { this.receive(session, data); }
                 catch (error) { this.failed(session, error); }
             };
-            node.port.postMessage({ type: 'prepare', launch, scoreText, program } satisfies AuthoredCommand);
+            node.port.postMessage({ type: 'prepare', launch, scoreText, program, mix: preloaded?.mix } satisfies AuthoredCommand,
+                preloaded?.mix.assets.flatMap(asset => asset.right ? [asset.left.buffer, asset.right.buffer] : [asset.left.buffer]) ?? []);
         } catch (error) { this.failed(session, error); }
     }
     private receive(session: Session, data: AuthoredEvent) {
@@ -146,7 +161,7 @@ export class AuthoredPlayer {
                 throw new Error('Authored audio stopped during preparation.');
             const { context, master, claim } = session.output;
             const bed = context.createGain();
-            bed.gain.value = session.launch!.bed;
+            bed.gain.value = session.orchestration ? 1 : session.launch!.bed;
             session.bed = bed;
             session.release = claim();
             session.node!.connect(bed);
@@ -176,11 +191,10 @@ export class AuthoredPlayer {
             this.update({ ...next, status: 'paused', resumeAvailable: true });
         } else if (data.type === 'terminal') {
             if (this.state.status !== 'ready' && !session.startedAt) throw new Error('The authored journey never started.');
-            const outcome = authoredResult(session.id!, session.startedAt!, session.launch!, data.position, data.outcome);
             this.release(session);
-            this.update({ ...next, status: outcome.outcome, resumeAvailable: false });
-            if (session.request.recordEvaluation) {
-                this.pending = outcome;
+            this.update({ ...next, status: data.outcome, resumeAvailable: false });
+            if (session.request.recordEvaluation && session.request.mix?.mode !== 'fixture') {
+                this.pending = authoredResult(session.id!, session.startedAt!, session.launch!, data.position, data.outcome, session.orchestration);
                 void this.retrySave();
             }
         } else if (data.type === 'state') {
@@ -209,7 +223,7 @@ export class AuthoredPlayer {
             if (this.session !== session || this.state.status !== 'resuming') return;
             session.manualSuspend = false;
             session.checkpoint = undefined;
-            if (session.bed) session.bed.gain.value = session.launch!.bed;
+            if (session.bed) session.bed.gain.value = session.orchestration ? 1 : session.launch!.bed;
             this.send(session, 'resume');
         } catch (error) { this.failed(session, error); }
     }
@@ -238,6 +252,10 @@ export class AuthoredPlayer {
         const session = this.session;
         if (session && this.state.status === 'playing') this.send(session, 'natural');
     }
+    levels(levels: MixLevels) {
+        const session = this.session;
+        if (session?.orchestration) session.node?.port.postMessage({ type: 'levels', levels } satisfies AuthoredCommand);
+    }
     interrupt() {
         const session = this.session;
         if (!session?.output) return;
@@ -264,6 +282,7 @@ export class AuthoredPlayer {
     leave() {
         const session = this.session;
         if (session && this.release(session)) this.update({ ...idle, launch: undefined, position: undefined, problem: undefined,
+            mixMode: undefined, missingAssets: undefined,
             resumeAvailable: false, recovering: false });
     }
     async retrySave() {

@@ -49,6 +49,7 @@ export interface RuntimeAudio extends SessionAudio {
     stopAuthored?(): void;
     leaveAuthored?(): void;
     naturalAuthored?(): void;
+    setAuthoredLevels?(levels: import('../audio/acoustic/r21/authored/mix-config').MixLevels): void;
     retryAuthoredSave?(): Promise<void> | undefined;
 }
 export interface RuntimeState {

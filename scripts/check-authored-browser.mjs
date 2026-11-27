@@ -270,7 +270,8 @@ export async function checkAuthoredBrowser({ scratch, root, qa, preview, cdp, ev
     await status('ended early');
     const databases = await evaluate('indexedDB.databases().then(rows=>rows.map(x=>x.name))');
     assert(!databases.includes('breathwork-buddy-authored-evaluation-v1'));
-    await evaluate(`${section}.querySelector('input[type=checkbox]').click(); true`);
+    await evaluate(`[...${section}.querySelectorAll('label')].find(label =>
+        label.textContent.includes('Save this evaluation separately from History')).querySelector('input').click(); true`);
     await press('Start');
     await status('playing');
     await press('Pause');
