@@ -88,9 +88,9 @@ export class BrowserAudio implements SessionAudio {
     subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
     private notify() { this.listeners.forEach(listener => listener()); }
     diagnostics(): AudioDiagnostics { return { signalLevel:this.signals.currentLevel(),scheduled: this.scheduled, skipped: this.skipped, failures: [...this.failures], playing: this.tracks.size, state: this.context?.state || 'not initialized', ...(this.journeySession ? {journey:this.journeys.diagnostics()}: {}),...(this.acousticSession?{acoustic:this.journeys.diagnostics()}:{}),...(this.integratedPreview ? {integratedPreview:this.integratedPreview.state} : {}) }; }
-    startIntegratedPreview() {
+    startIntegratedPreview(programId: string) {
         if (this.active || !this.integratedPreview) return;
-        return this.integratedPreview.start(async () => {
+        return this.integratedPreview.start(programId, async () => {
             await this.unlock(false);
             const context = this.context, master = this.buses.master, legacy = this.legacyInput;
             if (!context || !master || !legacy) return;

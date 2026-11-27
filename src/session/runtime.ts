@@ -38,7 +38,7 @@ export interface RuntimeAudio extends SessionAudio {
     stopSignalPreview?():void;
     previewPracticeTones?(config:PracticeConfig,style:RecoveryHoldSound):number;
     stopPracticeTonePreview?():void;
-    startIntegratedPreview?(): Promise<void> | undefined;
+    startIntegratedPreview?(programId: string): Promise<void> | undefined;
     stopIntegratedPreview?(immediate?: boolean): void;
     interruptIntegratedPreview?(): void;
     setIntegratedPreviewLevel?(level: number): void;
@@ -130,12 +130,12 @@ export class PracticeRuntime {
     }
     visibilityChanged(visible: boolean) { if (!visible) { this.audio.interruptIntegratedPreview?.(); this.stopNoisePreview(); } if (!visible && this.state.starting) this.cancelStart(); this.media(()=>this.noise?.visibilityChanged(visible));this.media(()=>this.binaural?.visibilityChanged(visible)); this.audio.resynchronize(); this.engine.setVisible(visible); this.media(() => this.background?.visibilityChanged(visible)); this.wake.visibilityChanged(); }
     stopNoisePreview() { this.audio.stopIntegratedPreview?.(true);++this.previewGeneration;this.audio.stopPracticeTonePreview?.();this.audio.stopNarrationPreview?.();this.audio.stopAcousticPreview?.();this.audio.stopSignalPreview?.();if(this.previewTimer)clearTimeout(this.previewTimer);this.previewTimer=undefined;this.media(()=>this.noise?.stopPreview());this.media(()=>this.binaural?.stopPreview());this.media(()=>{if(this.background?.getState().preview)this.background.stop();});this.media(()=>this.noise?.setPreferences(this.preferences));this.media(()=>this.binaural?.setPreferences(this.preferences));this.media(()=>this.background?.setPreferences(this.preferences)); }
-    startIntegratedPreview() {
+    startIntegratedPreview(programId: string) {
         const preview = this.state.audio.integratedPreview;
         if (!preview || previewActive(preview) || this.state.starting || this.engine.getState().status === 'running') return;
         this.stopNoisePreview();
         this.media(() => this.background?.stop());
-        return this.audio.startIntegratedPreview?.();
+        return this.audio.startIntegratedPreview?.(programId);
     }
     stopIntegratedPreview() { this.audio.stopIntegratedPreview?.(); }
     setIntegratedPreviewLevel(level: number) { this.audio.setIntegratedPreviewLevel?.(level); }

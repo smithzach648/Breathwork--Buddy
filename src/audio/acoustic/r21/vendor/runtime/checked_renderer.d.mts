@@ -2,6 +2,7 @@ export interface VerifiedLaunch {
     readonly program_sha256: string;
     readonly fs: number;
     readonly frames: number;
+    readonly program: { readonly seed_u32: number; readonly schema: string };
 }
 export type DigestProgram = (programJson: string) => string | Promise<string>;
 export type RenderStereo = (left: Float32Array, right: Float32Array, toneOnly?: boolean) => void;

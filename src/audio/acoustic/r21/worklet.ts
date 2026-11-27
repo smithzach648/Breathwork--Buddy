@@ -90,7 +90,7 @@ class IntegratedAcousticR21 extends AudioWorkletProcessor {
         this.state = 'verifying';
         try {
             if (message.capture !== undefined && !qaBuild) throw new Error('Capture initialization is unavailable.');
-            const verified = await verifySealedLaunch(message.launch, sampleRate, sha256Ascii);
+            const verified = await verifySealedLaunch(message.launch, sampleRate, sha256Ascii, message.programId);
             if (this.state !== 'verifying') return;
             const request = qaBuild ? message.capture : undefined;
             this.renderer = createCheckedRenderer(verified, 'integrated', request?.checkpoint);

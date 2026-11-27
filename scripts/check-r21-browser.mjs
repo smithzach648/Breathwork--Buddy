@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = resolve(process.argv[2] ?? '../tmp/phase-5b');
+const verifyRegistry = process.argv.includes('--registry');
 const executable = process.env.BBW_CHROMIUM ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const base = '/Breathwork--Buddy/';
 const name = 'breathward-integrated-acoustic-r21';
@@ -73,7 +74,7 @@ async function connect(url) {
     };
 }
 
-async function runCapture({ launch, checkpoint, length, rate, worklet, name, invalid, testStop, measureTiming }) {
+async function runCapture({ launch, checkpoint, length, rate, worklet, name, invalid, testStop, measureTiming, programId }) {
     const context = new AudioContext({ sampleRate: rate });
     const shared = measureTiming && crossOriginIsolated ? new SharedArrayBuffer(8) : undefined;
     const url = shared && URL.createObjectURL(new Blob([`
@@ -127,7 +128,7 @@ async function runCapture({ launch, checkpoint, length, rate, worklet, name, inv
                 }
                 if (data.type === 'ended') finish({ ended: data, raw, requestedStopAt });
             };
-            node.port.postMessage({ type: 'prepare', launch, capture: { checkpoint, length, timingClock: shared } });
+            node.port.postMessage({ type: 'prepare', launch, programId, capture: { checkpoint, length, timingClock: shared } });
         });
         return { ...results, actualRate: context.sampleRate };
     } finally {
@@ -159,6 +160,25 @@ function compare(raw, caseRef) {
     assert(peak < 1);
     return { leftError: maximum[0], rightError: maximum[1], swappedError: swapped, peak,
         final: ears.map(ear => ear.readFloatLE(ear.length - 4)) };
+}
+
+function compareRegistryPcm(raw, packed) {
+    const expected = Buffer.from(packed, 'base64');
+    const frames = expected.length / 8;
+    const ears = [raw.left, raw.right].map(text => Buffer.from(text, 'base64'));
+    const error = [0, 0];
+    let swapped = 0;
+    for (const [channel, pcm] of ears.entries()) {
+        assert.equal(pcm.length, frames * 4);
+        for (let i = 0; i < frames; ++i) {
+            const actual = pcm.readFloatLE(i * 4);
+            assert(Number.isFinite(actual));
+            error[channel] = Math.max(error[channel], Math.abs(actual - expected.readFloatLE(i * 8 + channel * 4)));
+            swapped = Math.max(swapped, Math.abs(actual - expected.readFloatLE(i * 8 + (1 - channel) * 4)));
+        }
+    }
+    assert(Math.max(...error) < 3e-7);
+    return { frames, leftError: error[0], rightError: error[1], swappedError: swapped };
 }
 
 function timing(raw) {
@@ -385,7 +405,43 @@ try {
         assert(observedStopFrames >= Math.round(rate / 10) && observedStopFrames < Math.round(rate / 10) + rate / 2);
         (result.fade ??= []).push({ rate, observedStopFrames, final: stop.raw.last });
     }
-    result.performancePass = result.raw.filter(row => row.timing).every(({ timing: t }) =>
+    if (verifyRegistry) {
+        const registry = join(root, 'src/audio/acoustic/r21/registry');
+        const { programs } = await readJson(join(registry, 'programs.json'));
+        const launchSets = Object.fromEntries(await Promise.all([44100, 48000].map(async rate =>
+            [rate, await readJson(join(registry, `launches-${rate}.json`))])));
+        const cases = await readJson(join(scratch, 'generated/native-reference.json'));
+        result.registry = [];
+        for (const fixture of cases) {
+            const { id, rate, checkpoint, pcm, end } = fixture;
+            const pin = programs.find(program => program.id === id).rates[rate].programSha256;
+            const launch = launchSets[rate][pin];
+            const measureTiming = fixture.name === 'transition' || fixture.name === 'return';
+            const length = measureTiming ? rate * 4 : Buffer.from(pcm, 'base64').length / 8;
+            const native = await call(runCapture, [{ launch, programId: id, checkpoint, worklet, name, rate, length, measureTiming }], true);
+            assert.equal(native.actualRate, rate);
+            assert.equal(native.raw.startFrame, checkpoint.frame);
+            assert.equal(native.raw.gaps, 0);
+            assert.equal(native.raw.rendered, length);
+            assert.equal(native.ended.rendered, checkpoint.frame + length);
+            assert.equal(native.ended.complete, end);
+            assert(native.raw.allPeak < 1 && native.raw.nonfinite === 0);
+            if (end) assert(native.raw.last.every(sample => sample === 0));
+            const row = { id, rate, case: fixture.name, frame: checkpoint.frame, rendered: length, gaps: native.raw.gaps,
+                ...compareRegistryPcm(native.raw, pcm), peak: native.raw.allPeak,
+                ...(measureTiming ? { timing: timing(native.raw) } : {}) };
+            result.registry.push(row);
+            console.log(JSON.stringify(row));
+        }
+        for (const rate of [44100, 48000]) {
+            const program = programs.find(x => x.id === 'room-to-begin-again');
+            const launch = launchSets[rate][program.rates[rate].programSha256];
+            const rejected = await call(runCapture, [{ launch, programId: 'room-to-notice', invalid: true, worklet, name, rate, length: 128 }], true);
+            assert.equal(rejected.reason, 'pinned program digest');
+            result.rejected.push({ rate, case: 'wrong registry binding', reason: rejected.reason });
+        }
+    }
+    result.performancePass = [...result.raw, ...(result.registry ?? [])].filter(row => row.timing).every(({ timing: t }) =>
         t.zeroTimings / t.timedCallbacks < .01 && t.p95Ms <= t.quantumMs * .5 && t.p99Ms <= t.quantumMs * .75);
     // The user-facing build has no capture options. Instrument its normal owner and routes.
     for (const rate of [44100, 48000]) {
@@ -490,6 +546,22 @@ try {
     await eventually(() => evaluate("document.querySelector('[aria-label=\"Elapsed and planned playback\"]')?.textContent === '0:01 / 54:00'"), 12000);
     await evaluate("[...document.querySelector('#integrated-preview-title').closest('section').querySelectorAll('button')][1].click(); true", true);
     result.offline = true;
+    if (verifyRegistry) {
+        const selector = "document.querySelector('#integrated-preview-title').closest('section').querySelector('select')";
+        await eventually(() => evaluate(`!${selector}.disabled`));
+        assert.equal(await evaluate(`${selector}.value`), 'focus-21-pathway-example');
+        await evaluate(`(() => {
+            const select = ${selector};
+            select.value = 'room-to-begin-again';
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+        await eventually(() => evaluate("document.querySelector('[aria-label=\"Elapsed and planned playback\"]')?.textContent === '0:00 / 65:00'"));
+        await evaluate("[...document.querySelector('#integrated-preview-title').closest('section').querySelectorAll('button')][0].click(); true", true);
+        await eventually(() => evaluate("document.querySelector('[aria-label=\"Elapsed and planned playback\"]')?.textContent === '0:01 / 65:00'"), 12000);
+        assert.equal(await evaluate(`${selector}.disabled`), true);
+        await evaluate("[...document.querySelector('#integrated-preview-title').closest('section').querySelectorAll('button')][1].click(); true", true);
+        result.registryOffline = true;
+    }
 } finally {
     await writeFile(join(scratch, 'browser-validation.json'), JSON.stringify(result, null, 2) + '\n');
     cdp?.close();

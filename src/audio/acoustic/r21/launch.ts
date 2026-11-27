@@ -1,21 +1,22 @@
 import { verifyLaunch, type DigestProgram } from './vendor/runtime/checked_renderer.mjs';
+import { defaultPreviewProgram, focus21Seconds, getProgramRate, type AcousticRate } from './registry';
 
-export const previewSeconds = 54 * 60;
+export const previewSeconds = focus21Seconds;
 export const processorName = 'breathward-integrated-acoustic-r21';
-const pins = {
-    44100: '4426b0503ac36d51b95b41157c10f9e5c324773910c330f06fd78a5bd4bb26d9',
-    48000: '15a3c7bdcb1777c060cede13c5d6e084ae639fa688a210474d6612c39d7a6fba',
-} as const;
 
-export function supportedRate(rate: number): rate is keyof typeof pins {
+export function supportedRate(rate: number): rate is AcousticRate {
     return rate === 44100 || rate === 48000;
 }
 
-export async function verifySealedLaunch(raw: unknown, rate: number, digest?: DigestProgram) {
+export async function verifySealedLaunch(raw: unknown, rate: number, digest?: DigestProgram, id = defaultPreviewProgram) {
     if (!supportedRate(rate))
         throw new Error('This preview requires a 44.1 or 48 kHz audio output.');
-    const verified = await verifyLaunch(raw, pins[rate], digest);
-    if (verified.fs !== rate || verified.frames !== rate * previewSeconds)
+    const pin = getProgramRate(id, rate);
+    if (!pin) throw new Error('This acoustic program is unavailable.');
+    const verified = await verifyLaunch(raw, pin.programSha256, digest);
+    if (verified.fs !== rate || verified.frames !== pin.frames)
         throw new Error('The sealed playback clock does not match the audio output.');
+    if (verified.program.schema !== pin.programSchema || verified.program.seed_u32 !== pin.seed)
+        throw new Error('The sealed synthesis identity does not match the program registry.');
     return verified;
 }

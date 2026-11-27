@@ -1,6 +1,7 @@
 export type PreviewStatus = 'idle' | 'preparing' | 'playing' | 'stopping' | 'complete' | 'unavailable';
 export interface PreviewState {
     status: PreviewStatus;
+    programId?: string;
     elapsed: number;
     level: number;
     error?: string;
@@ -17,7 +18,7 @@ export interface CaptureRequest {
     timingClock?: SharedArrayBuffer;
 }
 export type WorkletCommand =
-    | { type: 'prepare'; launch: unknown; capture?: CaptureRequest }
+    | { type: 'prepare'; launch: unknown; programId?: string; capture?: CaptureRequest }
     | { type: 'start' }
     | { type: 'stop' }
     | { type: 'dispose' };

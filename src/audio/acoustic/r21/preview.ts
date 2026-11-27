@@ -1,4 +1,4 @@
-import { previewSeconds, processorName, supportedRate, verifySealedLaunch } from './launch';
+import { processorName, supportedRate, verifySealedLaunch } from './launch';
 import { previewActive, type PreviewState, type WorkletCommand, type WorkletEvent } from './protocol';
 
 interface Output {
@@ -42,12 +42,12 @@ export class IntegratedPreview {
     private fail(session: Playback, error: unknown) {
         this.dispose(session, 'unavailable', error instanceof Error ? error.message : 'Integrated audio could not start.');
     }
-    async start(unlock: () => Promise<Output | undefined>) {
+    async start(programId: string, unlock: () => Promise<Output | undefined>) {
         if (this.session) return;
         const session: Playback = {};
         this.session = session;
         session.deadline = setTimeout(() => this.fail(session, new Error('Integrated audio preparation timed out. Try Start again.')), 8000);
-        this.update({ status: 'preparing', elapsed: 0, error: undefined });
+        this.update({ status: 'preparing', programId, elapsed: 0, error: undefined });
         try {
             const output = await unlock();
             if (this.session !== session) return;
@@ -59,12 +59,11 @@ export class IntegratedPreview {
             if (!supportedRate(rate))
                 throw new Error(`The audio output is ${rate} Hz. The sealed preview supports 44.1 and 48 kHz.`);
             if (!context.audioWorklet) throw new Error('This browser does not support the integrated audio processor.');
-            const { sealedAssets, workletUrl } = await import('virtual:r21-preview-assets');
+            const { loadSealedAsset, workletUrl } = await import('virtual:r21-preview-assets');
             if (this.session !== session) return;
-            const { launch, transport } = sealedAssets[rate];
-            const verified = await verifySealedLaunch(launch, rate);
-            if (transport.fs !== rate || transport.total_frames !== verified.frames)
-                throw new Error('The sealed transport does not match the playback clock.');
+            const launch = await loadSealedAsset(programId, rate);
+            if (this.session !== session) return;
+            const verified = await verifySealedLaunch(launch, rate, undefined, programId);
             if (this.session !== session) return;
             let loading = this.modules.get(context);
             if (!loading) {
@@ -101,7 +100,7 @@ export class IntegratedPreview {
                             this.update({ elapsed: data.rendered / rate });
                             break;
                         case 'ended':
-                            this.state = { ...this.state, elapsed: data.complete ? previewSeconds : data.rendered / rate };
+                            this.state = { ...this.state, elapsed: (data.complete ? verified.frames : data.rendered) / rate };
                             this.dispose(session, data.complete ? 'complete' : 'idle');
                             break;
                         case 'error':
@@ -110,7 +109,7 @@ export class IntegratedPreview {
                     }
                 } catch (error) { this.fail(session, error); }
             };
-            node.port.postMessage({ type: 'prepare', launch } satisfies WorkletCommand);
+            node.port.postMessage({ type: 'prepare', launch, programId } satisfies WorkletCommand);
         } catch (error) { this.fail(session, error); }
     }
     stop(immediate = false) {
