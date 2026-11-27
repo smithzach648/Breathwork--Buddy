@@ -1,0 +1,2062 @@
+{
+  "sourceCommit": "81b376b26c2c6ef540153374e26e854acfb5f0ca",
+  "journeys": [
+    {
+      "config": {
+        "kind": "meditation-journey",
+        "schemaVersion": 1,
+        "suiteVersion": "meditation-suite.1.0",
+        "presetId": "foundation",
+        "guidance": "guided",
+        "breathing": "4-7-8",
+        "humming": true,
+        "surroundingSpace": true,
+        "affirmation": "secular",
+        "levels": {
+          "environment": 0.8,
+          "breathingTones": 0.45,
+          "voice": 1,
+          "bowl": 0.45
+        },
+        "toneVersion": "major-steps.1",
+        "narrationVersion": "preparation-text.1",
+        "audioAssets": {
+          "bowl": "signals.bowl",
+          "bowlSha256": "a51cd3515750342723df6db5322878534b11e9661be69d7f73241b0a8ffda1ee",
+          "voice": []
+        },
+        "breathingIntroSeconds": 0,
+        "interruptionPolicy": "clock-continues-next-inhale",
+        "sound": {
+          "kind": "journey",
+          "schemaVersion": 1,
+          "engineVersion": "journey.1.0",
+          "id": "suite-foundation",
+          "name": "The Foundation",
+          "sampleSeed": 104729,
+          "transitionSeconds": 20,
+          "transitionShape": "smoothstep",
+          "layerEnvelope": "steady",
+          "sourcePolicy": "shared-warm",
+          "stages": [
+            {
+              "id": "suite-preparation",
+              "durationSeconds": 600,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "suite-preparation-warm",
+                "version": 1,
+                "name": "Preparation Warm",
+                "description": "Continuous Warm preparation, without carrier tones.",
+                "intentLabel": "Stable and subdued",
+                "sourceClassification": "original-experiment",
+                "provenance": "US5356368A published Septon tonal table. Combined Warm, delay coefficients and gains are our original design, not a patent-exact reconstruction.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 204,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-3",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 208,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.25,
+                  "sweepHz": 0.125,
+                  "delaySeconds": 0.002,
+                  "mix": 0.12,
+                  "width": 0.4,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            },
+            {
+              "id": "suite-threshold",
+              "durationSeconds": 720,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "threshold",
+                "version": 1,
+                "name": "Threshold",
+                "description": "Published Septon tones with our gentle phased-Warm experiment.",
+                "intentLabel": "Stable and subdued",
+                "sourceClassification": "original-experiment",
+                "provenance": "US5356368A published Septon tonal table. Combined Warm, delay coefficients and gains are our original design, not a patent-exact reconstruction.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 204,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-3",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 208,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.25,
+                  "sweepHz": 0.125,
+                  "delaySeconds": 0.002,
+                  "mix": 0.12,
+                  "width": 0.4,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            },
+            {
+              "id": "suite-return",
+              "durationSeconds": 180,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "threshold",
+                "version": 1,
+                "name": "Threshold",
+                "description": "Published Septon tones with our gentle phased-Warm experiment.",
+                "intentLabel": "Stable and subdued",
+                "sourceClassification": "original-experiment",
+                "provenance": "US5356368A published Septon tonal table. Combined Warm, delay coefficients and gains are our original design, not a patent-exact reconstruction.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 204,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-3",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 208,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.25,
+                  "sweepHz": 0.125,
+                  "delaySeconds": 0.002,
+                  "mix": 0.12,
+                  "width": 0.4,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            }
+          ],
+          "timeline": {
+            "durationSeconds": 1500
+          },
+          "output": {
+            "level": 1,
+            "fadeSeconds": 1
+          }
+        }
+      },
+      "configSha256": "99318ddba8fbd5272b3372b781aa27887de1645acb3dd7d5d5aefe4b892bd30e",
+      "durationSeconds": 1500,
+      "stagesSha256": "27157037ceda537a669d137a727e75047d45b791ea5f59449486fd647d62cd6c",
+      "notesSha256": "1969c04af6dbbb2db17dc6e9660f6729f2ef23379b28676d6ebf93b5bd0b47ec",
+      "narrationPlanSha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+    },
+    {
+      "config": {
+        "kind": "meditation-journey",
+        "schemaVersion": 2,
+        "suiteVersion": "meditation-suite.1.1",
+        "presetId": "beyond",
+        "guidance": "familiar",
+        "breathing": "4-4-6",
+        "humming": true,
+        "surroundingSpace": true,
+        "affirmation": "secular",
+        "levels": {
+          "environment": 1,
+          "warm": 0.7,
+          "binaural": 0.6,
+          "breathingTones": 0.45,
+          "voice": 1,
+          "bowl": 0.45
+        },
+        "toneVersion": "soft-steps.2",
+        "narrationVersion": "preparation-voice.2",
+        "audioAssets": {
+          "bowl": "signals.bowl",
+          "bowlSha256": "a51cd3515750342723df6db5322878534b11e9661be69d7f73241b0a8ffda1ee",
+          "voice": [],
+          "voiceSha256": {}
+        },
+        "breathingIntroSeconds": 20,
+        "interruptionPolicy": "clock-continues-next-inhale",
+        "sound": {
+          "kind": "journey",
+          "schemaVersion": 1,
+          "engineVersion": "journey.1.0",
+          "id": "suite-beyond",
+          "name": "Beyond the Familiar",
+          "sampleSeed": 104729,
+          "transitionSeconds": 20,
+          "transitionShape": "smoothstep",
+          "layerEnvelope": "steady",
+          "sourcePolicy": "shared-warm",
+          "stages": [
+            {
+              "id": "suite-preparation",
+              "durationSeconds": 600,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "suite-preparation-warm",
+                "version": 1,
+                "name": "Preparation Warm",
+                "description": "Continuous Warm preparation, without carrier tones.",
+                "intentLabel": "Stable and subdued",
+                "sourceClassification": "original-experiment",
+                "provenance": "US5356368A published Septon tonal table. Combined Warm, delay coefficients and gains are our original design, not a patent-exact reconstruction.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 204,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-3",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 208,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.25,
+                  "sweepHz": 0.125,
+                  "delaySeconds": 0.002,
+                  "mix": 0.12,
+                  "width": 0.4,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            },
+            {
+              "id": "suite-threshold",
+              "durationSeconds": 480,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "threshold",
+                "version": 1,
+                "name": "Threshold",
+                "description": "Published Septon tones with our gentle phased-Warm experiment.",
+                "intentLabel": "Stable and subdued",
+                "sourceClassification": "original-experiment",
+                "provenance": "US5356368A published Septon tonal table. Combined Warm, delay coefficients and gains are our original design, not a patent-exact reconstruction.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 204,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-3",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 208,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.25,
+                  "sweepHz": 0.125,
+                  "delaySeconds": 0.002,
+                  "mix": 0.12,
+                  "width": 0.4,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            },
+            {
+              "id": "suite-expansion",
+              "durationSeconds": 540,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "expansion",
+                "version": 1,
+                "name": "Expansion",
+                "description": "A quieter 6 Hz middle layer between two 4 Hz pairs; a little more width.",
+                "intentLabel": "Explore a spacious field",
+                "sourceClassification": "original-experiment",
+                "provenance": "Original Breathwork Buddy experiment. No commercial recording or Focus-level formula reconstructed.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 194,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 245,
+                    "deltaHz": 6,
+                    "gain": 0.6,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-3",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 292,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.35,
+                  "sweepHz": 0.08,
+                  "delaySeconds": 0.002,
+                  "mix": 0.16,
+                  "width": 0.65,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            },
+            {
+              "id": "suite-timeless",
+              "durationSeconds": 300,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "timeless",
+                "version": 1,
+                "name": "Timeless",
+                "description": "One 2 Hz pair and a restrained, slowly moving Warm field.",
+                "intentLabel": "Explore stillness",
+                "sourceClassification": "original-experiment",
+                "provenance": "Original Breathwork Buddy experiment. No commercial recording or Focus-level formula reconstructed.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 2,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 275,
+                    "deltaHz": 2,
+                    "gain": 0.6,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.12,
+                  "sweepHz": 0.005,
+                  "delaySeconds": 0.002,
+                  "mix": 0.08,
+                  "width": 0.25,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            },
+            {
+              "id": "suite-return",
+              "durationSeconds": 180,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "timeless",
+                "version": 1,
+                "name": "Timeless",
+                "description": "One 2 Hz pair and a restrained, slowly moving Warm field.",
+                "intentLabel": "Explore stillness",
+                "sourceClassification": "original-experiment",
+                "provenance": "Original Breathwork Buddy experiment. No commercial recording or Focus-level formula reconstructed.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 2,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 275,
+                    "deltaHz": 2,
+                    "gain": 0.6,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.12,
+                  "sweepHz": 0.005,
+                  "delaySeconds": 0.002,
+                  "mix": 0.08,
+                  "width": 0.25,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            }
+          ],
+          "timeline": {
+            "durationSeconds": 2100
+          },
+          "output": {
+            "level": 1,
+            "fadeSeconds": 1
+          }
+        },
+        "mixVersion": "listener-mix.1",
+        "mixPreset": "balanced"
+      },
+      "configSha256": "8deb09ee4e6d33602084169fc67e35321a73ae8d01f39071605e3ad4e7301920",
+      "durationSeconds": 2100,
+      "stagesSha256": "59942084055db46a6303bba218f68974d62838078d57140f83f5551f3ffa3bb0",
+      "notesSha256": "41a688f5caf513fbaec5348acdecf0ec777b275d3a36d2753df3643de224c2d1",
+      "narrationPlanSha256": "94b3911a7ad77644cb59c58713365eccc33bdffa395a699e87a961cc9021d215"
+    },
+    {
+      "config": {
+        "kind": "meditation-journey",
+        "schemaVersion": 3,
+        "suiteVersion": "meditation-suite.1.2",
+        "presetId": "beyond",
+        "guidance": "guided",
+        "breathing": "5-5",
+        "humming": false,
+        "surroundingSpace": true,
+        "affirmation": "spiritual",
+        "levels": {
+          "environment": 1,
+          "warm": 0.7,
+          "binaural": 0.6,
+          "breathingTones": 0.45,
+          "voice": 1,
+          "bowl": 0.45
+        },
+        "toneVersion": "soft-steps.2",
+        "narrationVersion": "full-preparation-voice.1",
+        "audioAssets": {
+          "bowl": "signals.bowl",
+          "bowlSha256": "a51cd3515750342723df6db5322878534b11e9661be69d7f73241b0a8ffda1ee",
+          "voice": [
+            "suite.ecb.guided.v2",
+            "suite.ecb.familiar.v2",
+            "suite.breath.intro.5-5.v2",
+            "suite.breath.intro.4-4-6.v2",
+            "suite.breath.intro.4-7-8.v2",
+            "suite.breath.intro.natural.v2",
+            "suite.tuning.guided.v2",
+            "suite.tuning.familiar.v2",
+            "suite.tuning.silent.v2",
+            "suite.rebal.guided.v2",
+            "suite.rebal.familiar.v2",
+            "suite.rebal.nonvisual.v2",
+            "suite.affirmation.leadin.v2",
+            "suite.affirmation.foundation.neutral.v2",
+            "suite.affirmation.foundation.spiritual.v2",
+            "suite.affirmation.beyond.neutral.v2",
+            "suite.affirmation.beyond.spiritual.v2",
+            "suite.affirmation.personal.prompt.v2",
+            "suite.entry.guided.v2",
+            "suite.entry.familiar.v2",
+            "suite.threshold.guided.v2",
+            "suite.threshold.familiar.v2",
+            "suite.expansion.guided.v2",
+            "suite.expansion.familiar.v2",
+            "suite.timeless.guided.v2",
+            "suite.timeless.familiar.v2",
+            "suite.return.arrive.v2",
+            "suite.return.body.v2",
+            "suite.return.open.v2",
+            "suite.body.face.v2",
+            "suite.body.shoulders.v2",
+            "suite.body.breath.v2",
+            "suite.body.back.v2",
+            "suite.body.legs.v2",
+            "suite.learn.intro.v2",
+            "suite.learn.ecb.v2",
+            "suite.learn.breath.v2",
+            "suite.learn.tuning.v2",
+            "suite.learn.rebal.v2",
+            "suite.learn.affirmation.v2",
+            "suite.learn.return.v2",
+            "suite.refresh.v2"
+          ],
+          "chime": "signals.bowl-short.1",
+          "chimeSha256": "a48919e9c4dde8d492123fa2ad9cdc762cd87d9a90f7270ee395541848b4a42e",
+          "voiceSha256": {
+            "suite.ecb.guided.v2": "9ff6ce6f12a8465235ac4eaabd8ec4c278814e6bcaa48cc3505b913ef574f598",
+            "suite.ecb.familiar.v2": "19381f7e985cb76ce083a07e02a06d3aa306a3c5a9e6cb2bc58d36be740103e7",
+            "suite.breath.intro.5-5.v2": "bb32c7f3b667c23c02bc6a552227e11d344a7b048b118467570a2acc679ae522",
+            "suite.breath.intro.4-4-6.v2": "2e59984381f3f2089ac91c411dd16636147b2bccc484286768a34259697fa96e",
+            "suite.breath.intro.4-7-8.v2": "b36cad4770a37b6f6173e2d134ab92ab807001160458bd3dd96b56f494fc74c0",
+            "suite.breath.intro.natural.v2": "035c9f84fc71dc750610ae7d26b8f5197196f8ee387a22bf374e4e21018f36a8",
+            "suite.tuning.guided.v2": "8bf2910d7f7313072d9f1ee90898a83b2c58602c985ebd134b460c840649d7a4",
+            "suite.tuning.familiar.v2": "a47909c15e5db05dbf646e7cdabca8ec55d3875ba02579ea519b3a9d0e0cb265",
+            "suite.tuning.silent.v2": "eb304e73c8428cddd56fe4ca3423caab6f4097891c884d1431515c870f8812d5",
+            "suite.rebal.guided.v2": "33d815eb8f1d9ae02bc356b02dae5af5a298f0f73b7bba816db7c439246615c5",
+            "suite.rebal.familiar.v2": "cf583e00cceec502d44350f4f5ffb32240ae926fa993392a8f14c23daf1862de",
+            "suite.rebal.nonvisual.v2": "eef7dd4833d9d4e3881ca033ff47489810a6757228e3d43e5f0d7153cf96ef6c",
+            "suite.affirmation.leadin.v2": "bed021b34148cbdf1362ae5b1723582e3d6901cb6e105ae45c6d2a6c4dd90de8",
+            "suite.affirmation.foundation.neutral.v2": "3c6dc84113d76de0a8ad5f1d278689f6c84d0dd11e2ff6a31313f9fe35c800cd",
+            "suite.affirmation.foundation.spiritual.v2": "7761c0c5e401383dc55135623a2a07dfe3f3e54adb55204c3b1651c8dc9b27e0",
+            "suite.affirmation.beyond.neutral.v2": "ca6c00f6c5d7a2dfabff0a5a307198488998101c9cb2f06f0db539184114b5de",
+            "suite.affirmation.beyond.spiritual.v2": "654848026be78e34f045029c1c638e2215c4196b2f355843d18facf66f1f3924",
+            "suite.affirmation.personal.prompt.v2": "3333d7ec24b761b30372d211b0902d96e2d444c406087bf16c0382a017447566",
+            "suite.entry.guided.v2": "cab3efa1529dfca34d731202be35799b44fe114594e3bece8397525c67eaa798",
+            "suite.entry.familiar.v2": "5af512559635bd92fbe4d54622809234802f30a3fdbe9d494e01043e0f648889",
+            "suite.threshold.guided.v2": "d66599c27305e3ab7217e20d4de0d58061f8680ab8ec6db381234c8a6f56512d",
+            "suite.threshold.familiar.v2": "05ef2ae89ff1362a0212a6b5f27acc0571d14f634784af37ad546eb6774ed7a4",
+            "suite.expansion.guided.v2": "d71d75faefef32ee65395c43b00fe02c7d34cca0f5c15d15641cd8cffa525d39",
+            "suite.expansion.familiar.v2": "ccacf83d9a2f64cefdb8b5d4e14d8db053ae2ca866fc49675bd098324ad70222",
+            "suite.timeless.guided.v2": "e6443d2c76216e0f356789593470b7590ebc5f1fd14d7ace5f7396f6563277a8",
+            "suite.timeless.familiar.v2": "317d8f97631b91a0daecf182d4115932b2319e79f8642cf272e6d77ea9ff80cd",
+            "suite.return.arrive.v2": "3d3671cc7fe0c9e0d0bad7a7b146b634a1db6b4d8d930cddd188fcda9871ae63",
+            "suite.return.body.v2": "c4b9230d8d2db51de234f607197a98e0ef8adc3ece81170af66a2ac42da75d4a",
+            "suite.return.open.v2": "697f8e38c9232a73137516156f9de01841c6d95650f1ca44af2cdbb28131bc63",
+            "suite.body.face.v2": "6e357c760af2cc9d3efe4380988e8a95a794907a485f928cf0f8e9f4816fa247",
+            "suite.body.shoulders.v2": "ff0d184fb9d874a7de0f26dd06b3e9a2e2774f45aa29bb867d03e42a29b6df15",
+            "suite.body.breath.v2": "edf0eda6d343436f3f5198d51d4c944e3129a876668ff9a0d172734d287e0b71",
+            "suite.body.back.v2": "30813ffb1be44bf7d2fa0c37e099a925c5250042f4be5b36c1d96512388342d2",
+            "suite.body.legs.v2": "1e7670de3eae6668d56cfd6829b7bc3925c1d8cc0ce2510865c78eab274bf084",
+            "suite.learn.intro.v2": "4d78af888e6eea59c8af9f868414df9f37e6bf4a029756865a6c2cd62ed24e7d",
+            "suite.learn.ecb.v2": "6a84e8e80e478b8ee45c8d4e050d4b19c995f8bf86fafde94294ac8c8281b67e",
+            "suite.learn.breath.v2": "deb2440e67935b9b507ddc80e5d41ccd5f4af8311ba82790570d9e2178f703e7",
+            "suite.learn.tuning.v2": "8b18fd305e311e66937c3be8f9bc91f220f6bab2694ddcdb4bed6fd8047bab36",
+            "suite.learn.rebal.v2": "9b2c933f80b11736ba0398cdf0a1d6634be23e205f88776b78f0886168c80ea5",
+            "suite.learn.affirmation.v2": "8ef57e8f16a330990561f701defa5e55c8c3f51e6329bd1cc704f385df53f98d",
+            "suite.learn.return.v2": "fdbf62c5f5dd0a54ccfc7e272aaf219e705850fd5a3d59882c8cb2685059a2b2",
+            "suite.refresh.v2": "7a525ee07802e2037f7285d85dc1e1e0e82104eb6b1dcf3deeb64ff470bf6c67"
+          }
+        },
+        "breathingIntroSeconds": 25,
+        "interruptionPolicy": "clock-continues-next-inhale",
+        "sound": {
+          "kind": "journey",
+          "schemaVersion": 1,
+          "engineVersion": "journey.1.0",
+          "id": "suite-beyond",
+          "name": "Beyond the Familiar",
+          "sampleSeed": 104729,
+          "transitionSeconds": 20,
+          "transitionShape": "smoothstep",
+          "layerEnvelope": "steady",
+          "sourcePolicy": "shared-warm",
+          "stages": [
+            {
+              "id": "suite-preparation",
+              "durationSeconds": 900,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "suite-preparation-warm",
+                "version": 1,
+                "name": "Preparation Warm",
+                "description": "Continuous Warm preparation, without carrier tones.",
+                "intentLabel": "Stable and subdued",
+                "sourceClassification": "original-experiment",
+                "provenance": "US5356368A published Septon tonal table. Combined Warm, delay coefficients and gains are our original design, not a patent-exact reconstruction.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 204,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-3",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 208,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.25,
+                  "sweepHz": 0.125,
+                  "delaySeconds": 0.002,
+                  "mix": 0.12,
+                  "width": 0.4,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            },
+            {
+              "id": "suite-threshold",
+              "durationSeconds": 600,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "threshold",
+                "version": 1,
+                "name": "Threshold",
+                "description": "Published Septon tones with our gentle phased-Warm experiment.",
+                "intentLabel": "Stable and subdued",
+                "sourceClassification": "original-experiment",
+                "provenance": "US5356368A published Septon tonal table. Combined Warm, delay coefficients and gains are our original design, not a patent-exact reconstruction.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 204,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-3",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 208,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.25,
+                  "sweepHz": 0.125,
+                  "delaySeconds": 0.002,
+                  "mix": 0.12,
+                  "width": 0.4,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            },
+            {
+              "id": "suite-expansion",
+              "durationSeconds": 720,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "expansion",
+                "version": 1,
+                "name": "Expansion",
+                "description": "A quieter 6 Hz middle layer between two 4 Hz pairs; a little more width.",
+                "intentLabel": "Explore a spacious field",
+                "sourceClassification": "original-experiment",
+                "provenance": "Original Breathwork Buddy experiment. No commercial recording or Focus-level formula reconstructed.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 194,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 245,
+                    "deltaHz": 6,
+                    "gain": 0.6,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-3",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 292,
+                    "deltaHz": 4,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.35,
+                  "sweepHz": 0.08,
+                  "delaySeconds": 0.002,
+                  "mix": 0.16,
+                  "width": 0.65,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            },
+            {
+              "id": "suite-timeless",
+              "durationSeconds": 480,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "timeless",
+                "version": 1,
+                "name": "Timeless",
+                "description": "One 2 Hz pair and a restrained, slowly moving Warm field.",
+                "intentLabel": "Explore stillness",
+                "sourceClassification": "original-experiment",
+                "provenance": "Original Breathwork Buddy experiment. No commercial recording or Focus-level formula reconstructed.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 2,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 275,
+                    "deltaHz": 2,
+                    "gain": 0.6,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.12,
+                  "sweepHz": 0.005,
+                  "delaySeconds": 0.002,
+                  "mix": 0.08,
+                  "width": 0.25,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            },
+            {
+              "id": "suite-return",
+              "durationSeconds": 180,
+              "recipe": {
+                "schemaVersion": 1,
+                "engineVersion": "4c.1.0",
+                "revision": 1,
+                "id": "timeless",
+                "version": 1,
+                "name": "Timeless",
+                "description": "One 2 Hz pair and a restrained, slowly moving Warm field.",
+                "intentLabel": "Explore stillness",
+                "sourceClassification": "original-experiment",
+                "provenance": "Original Breathwork Buddy experiment. No commercial recording or Focus-level formula reconstructed.",
+                "sampleSeed": 104729,
+                "carrierPairs": [
+                  {
+                    "id": "pair-1",
+                    "enabled": true,
+                    "solo": false,
+                    "leftHz": 200,
+                    "deltaHz": 2,
+                    "gain": 1,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  },
+                  {
+                    "id": "pair-2",
+                    "enabled": false,
+                    "solo": false,
+                    "leftHz": 275,
+                    "deltaHz": 2,
+                    "gain": 0.6,
+                    "leftPhase": 0,
+                    "rightPhase": 0,
+                    "curve": [],
+                    "interpolation": "smooth"
+                  }
+                ],
+                "noise": {
+                  "kind": "warm-phased",
+                  "level": 0.1,
+                  "movementDepth": 0.12,
+                  "sweepHz": 0.005,
+                  "delaySeconds": 0.002,
+                  "mix": 0.08,
+                  "width": 0.25,
+                  "phase": 0,
+                  "spectralProfile": "4b-warm",
+                  "stereoRelation": "correlated-delay"
+                },
+                "modulations": {
+                  "am": {
+                    "enabled": false,
+                    "rateHz": 4,
+                    "depth": 0,
+                    "phase": 0,
+                    "channelPhase": 0,
+                    "target": "tones",
+                    "shape": "sine"
+                  }
+                },
+                "timeline": {
+                  "durationSeconds": 1800,
+                  "entrySeconds": 180,
+                  "returnSeconds": 240,
+                  "anchorDomain": "steady"
+                },
+                "output": {
+                  "level": 1,
+                  "toneLevel": 0.08,
+                  "fadeSeconds": 0.5,
+                  "ceiling": "4b-static",
+                  "trim": 0.25
+                }
+              }
+            }
+          ],
+          "timeline": {
+            "durationSeconds": 2880
+          },
+          "output": {
+            "level": 1,
+            "fadeSeconds": 1
+          }
+        },
+        "mixVersion": "listener-mix.1",
+        "mixPreset": "balanced",
+        "personalAffirmation": "",
+        "preparation": {
+          "version": "full-preparation.1",
+          "durationSeconds": 900,
+          "sections": [
+            {
+              "section": "ecb",
+              "start": 0,
+              "end": 120
+            },
+            {
+              "section": "breathwork",
+              "start": 120,
+              "end": 420
+            },
+            {
+              "section": "tuning",
+              "start": 420,
+              "end": 570
+            },
+            {
+              "section": "space",
+              "start": 570,
+              "end": 720
+            },
+            {
+              "section": "affirmation",
+              "start": 720,
+              "end": 840
+            },
+            {
+              "section": "entry",
+              "start": 840,
+              "end": 900
+            }
+          ],
+          "breathingEvents": [
+            {
+              "start": 120,
+              "end": 145,
+              "phase": "journey-preparation",
+              "label": "Breathing introduction",
+              "cycle": 0,
+              "totalCycles": 20,
+              "clipId": "suite.breath.intro.5-5.v2"
+            },
+            {
+              "start": 145,
+              "end": 155,
+              "phase": "journey-preparation",
+              "label": "Face and jaw",
+              "cycle": 0,
+              "totalCycles": 20,
+              "clipId": "suite.body.face.v2"
+            },
+            {
+              "start": 155,
+              "end": 160,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 1,
+              "totalCycles": 20
+            },
+            {
+              "start": 160,
+              "end": 165,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 1,
+              "totalCycles": 20
+            },
+            {
+              "start": 165,
+              "end": 170,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 2,
+              "totalCycles": 20
+            },
+            {
+              "start": 170,
+              "end": 175,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 2,
+              "totalCycles": 20
+            },
+            {
+              "start": 175,
+              "end": 180,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 3,
+              "totalCycles": 20
+            },
+            {
+              "start": 180,
+              "end": 185,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 3,
+              "totalCycles": 20
+            },
+            {
+              "start": 185,
+              "end": 190,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 4,
+              "totalCycles": 20
+            },
+            {
+              "start": 190,
+              "end": 195,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 4,
+              "totalCycles": 20
+            },
+            {
+              "start": 195,
+              "end": 205,
+              "phase": "journey-preparation",
+              "label": "Shoulders, arms and hands",
+              "cycle": 0,
+              "totalCycles": 20,
+              "clipId": "suite.body.shoulders.v2"
+            },
+            {
+              "start": 205,
+              "end": 210,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 5,
+              "totalCycles": 20
+            },
+            {
+              "start": 210,
+              "end": 215,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 5,
+              "totalCycles": 20
+            },
+            {
+              "start": 215,
+              "end": 220,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 6,
+              "totalCycles": 20
+            },
+            {
+              "start": 220,
+              "end": 225,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 6,
+              "totalCycles": 20
+            },
+            {
+              "start": 225,
+              "end": 230,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 7,
+              "totalCycles": 20
+            },
+            {
+              "start": 230,
+              "end": 235,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 7,
+              "totalCycles": 20
+            },
+            {
+              "start": 235,
+              "end": 240,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 8,
+              "totalCycles": 20
+            },
+            {
+              "start": 240,
+              "end": 245,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 8,
+              "totalCycles": 20
+            },
+            {
+              "start": 245,
+              "end": 255,
+              "phase": "journey-preparation",
+              "label": "Ribs and abdomen",
+              "cycle": 0,
+              "totalCycles": 20,
+              "clipId": "suite.body.breath.v2"
+            },
+            {
+              "start": 255,
+              "end": 260,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 9,
+              "totalCycles": 20
+            },
+            {
+              "start": 260,
+              "end": 265,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 9,
+              "totalCycles": 20
+            },
+            {
+              "start": 265,
+              "end": 270,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 10,
+              "totalCycles": 20
+            },
+            {
+              "start": 270,
+              "end": 275,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 10,
+              "totalCycles": 20
+            },
+            {
+              "start": 275,
+              "end": 280,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 11,
+              "totalCycles": 20
+            },
+            {
+              "start": 280,
+              "end": 285,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 11,
+              "totalCycles": 20
+            },
+            {
+              "start": 285,
+              "end": 290,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 12,
+              "totalCycles": 20
+            },
+            {
+              "start": 290,
+              "end": 295,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 12,
+              "totalCycles": 20
+            },
+            {
+              "start": 295,
+              "end": 305,
+              "phase": "journey-preparation",
+              "label": "Back and hips",
+              "cycle": 0,
+              "totalCycles": 20,
+              "clipId": "suite.body.back.v2"
+            },
+            {
+              "start": 305,
+              "end": 310,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 13,
+              "totalCycles": 20
+            },
+            {
+              "start": 310,
+              "end": 315,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 13,
+              "totalCycles": 20
+            },
+            {
+              "start": 315,
+              "end": 320,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 14,
+              "totalCycles": 20
+            },
+            {
+              "start": 320,
+              "end": 325,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 14,
+              "totalCycles": 20
+            },
+            {
+              "start": 325,
+              "end": 330,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 15,
+              "totalCycles": 20
+            },
+            {
+              "start": 330,
+              "end": 335,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 15,
+              "totalCycles": 20
+            },
+            {
+              "start": 335,
+              "end": 340,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 16,
+              "totalCycles": 20
+            },
+            {
+              "start": 340,
+              "end": 345,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 16,
+              "totalCycles": 20
+            },
+            {
+              "start": 345,
+              "end": 355,
+              "phase": "journey-preparation",
+              "label": "Legs and feet",
+              "cycle": 0,
+              "totalCycles": 20,
+              "clipId": "suite.body.legs.v2"
+            },
+            {
+              "start": 355,
+              "end": 360,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 17,
+              "totalCycles": 20
+            },
+            {
+              "start": 360,
+              "end": 365,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 17,
+              "totalCycles": 20
+            },
+            {
+              "start": 365,
+              "end": 370,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 18,
+              "totalCycles": 20
+            },
+            {
+              "start": 370,
+              "end": 375,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 18,
+              "totalCycles": 20
+            },
+            {
+              "start": 375,
+              "end": 380,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 19,
+              "totalCycles": 20
+            },
+            {
+              "start": 380,
+              "end": 385,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 19,
+              "totalCycles": 20
+            },
+            {
+              "start": 385,
+              "end": 390,
+              "phase": "inhale",
+              "label": "Breathe in",
+              "cycle": 20,
+              "totalCycles": 20
+            },
+            {
+              "start": 390,
+              "end": 395,
+              "phase": "exhale",
+              "label": "Breathe out",
+              "cycle": 20,
+              "totalCycles": 20
+            },
+            {
+              "start": 395,
+              "end": 420,
+              "phase": "natural-settling",
+              "label": "Whole-body release",
+              "cycle": 0,
+              "totalCycles": 20
+            }
+          ],
+          "humming": {
+            "start": 465,
+            "end": 555
+          },
+          "chimes": [
+            120,
+            420
+          ]
+        }
+      },
+      "configSha256": "2b2c413e8628731dcd8021af5ea7e3a88c81bb3fea90c3325fa754e782a5733a",
+      "durationSeconds": 2880,
+      "stagesSha256": "ffcf65da0a9fff2c61e859f3bb9779ee3a1d54c18190040bfd8cb1867bf246c8",
+      "notesSha256": "ab6f51c1dbc754e75d4818b700fd74c16034fb2e7e5c13fb87e89e1cfa417085",
+      "narrationPlanSha256": "0cc0c1eaf4a868d3fd68113d662175fdb74bd223ad7e15dac1aa1a6a8a7dfa6d"
+    }
+  ],
+  "acoustic": {
+    "recipes": [
+      {
+        "id": "reference",
+        "sha256": "130d64cd33cc90f9b39baadf5a738730668106c6c1be7b97f94424037625c916"
+      },
+      {
+        "id": "threshold",
+        "sha256": "1d3a043e7f95fdf4c2d2f6e6d23a17ec72abb5a5b298962eb655a0ba4a0a465d"
+      },
+      {
+        "id": "expansion",
+        "sha256": "2698ae3d3c9f4a0676a17970145a9153d83cd2380f285c17b7b255eb7269880c"
+      },
+      {
+        "id": "timeless",
+        "sha256": "07ae4d8eb8e800e995db73ce04a9cf97cb558e6a8bfacc552f1c7646799105f2"
+      },
+      {
+        "id": "open",
+        "sha256": "94be5c2266e3c5cff749021cc3cf72c5f24018751064bb7ca21f7dcbc4e88216"
+      }
+    ],
+    "defaultJourneySha256": "928bcc5da835998de833247964a0d042ac91d8b3ec5e9b52a7c40f9efa892b70"
+  },
+  "practice": [
+    {
+      "config": {
+        "kind": "patterned",
+        "presetId": "calm",
+        "cycles": 5,
+        "durationSeconds": 80,
+        "guidanceProfile": "soft-felt-marshall.1",
+        "practiceNarration": {
+          "version": "concise.1",
+          "mode": "brief"
+        },
+        "recoveryHoldSound": "single"
+      },
+      "durationSeconds": 82.5,
+      "stagesSha256": "54da7a7f3c320fd4bdb8ab6fcc524c654281fb9b05c37fb1236733213a317826"
+    },
+    {
+      "config": {
+        "kind": "hormesis",
+        "presetId": "hormesis-advanced",
+        "protocolVersion": "hormesis.2",
+        "intervalSeconds": 2,
+        "cycles": 30,
+        "retentions": [
+          60,
+          90,
+          90
+        ],
+        "recoveryHoldSeconds": 15,
+        "guidanceProfile": "soft-felt-marshall.1",
+        "practiceNarration": {
+          "version": "concise.1",
+          "mode": "brief"
+        },
+        "recoveryHoldSound": "single"
+      },
+      "durationSeconds": 713.5,
+      "stagesSha256": "8991e4ab29bd8c40b3bf344fcc6e4a89f1823959ca05bfdcd85750425e0b80d5"
+    },
+    {
+      "config": {
+        "kind": "routine",
+        "routine": {
+          "id": "template-zach",
+          "name": "Zach’s Practice",
+          "createdAt": "2000-01-01T00:00:00.000Z",
+          "updatedAt": "2000-01-01T00:00:00.000Z",
+          "flowGuidance": "flow.1",
+          "practiceAudio": {
+            "source": "off",
+            "timing": "entire",
+            "level": 0.25,
+            "holdGuidance": false
+          },
+          "stages": [
+            {
+              "kind": "patterned",
+              "presetId": "calm",
+              "cycles": 5,
+              "durationSeconds": 80,
+              "id": "block-0"
+            },
+            {
+              "kind": "patterned",
+              "presetId": "478",
+              "cycles": 5,
+              "durationSeconds": 95,
+              "id": "block-1"
+            },
+            {
+              "kind": "hormesis",
+              "presetId": "hormesis-two",
+              "protocolVersion": "hormesis.2",
+              "intervalSeconds": 2,
+              "cycles": 30,
+              "retentions": [
+                60,
+                60
+              ],
+              "recoveryHoldSeconds": 15,
+              "id": "block-2"
+            },
+            {
+              "kind": "meditation",
+              "presetId": "meditation",
+              "durationSeconds": 900,
+              "audioPolicy": "custom",
+              "sound": {
+                "version": 1,
+                "texture": "off",
+                "source": "none",
+                "noiseLevel": 0.1,
+                "musicLevel": 0.4,
+                "loop": true,
+                "mode": "off",
+                "toneLevel": 0.08,
+                "opening": "bowl",
+                "closing": "bowl",
+                "signalLevel": 0.35,
+                "acoustic": {
+                  "version": "acoustic-environment.1",
+                  "scene": "timeless",
+                  "recipes": [
+                    {
+                      "schemaVersion": 1,
+                      "engineVersion": "4c.1.0",
+                      "revision": 1,
+                      "id": "timeless",
+                      "version": 1,
+                      "name": "Timeless",
+                      "description": "One 2 Hz pair and a restrained, slowly moving Warm field.",
+                      "intentLabel": "Explore stillness",
+                      "sourceClassification": "original-experiment",
+                      "provenance": "Original Breathwork Buddy experiment. No commercial recording or Focus-level formula reconstructed.",
+                      "sampleSeed": 104729,
+                      "carrierPairs": [
+                        {
+                          "id": "pair-1",
+                          "enabled": true,
+                          "solo": false,
+                          "leftHz": 200,
+                          "deltaHz": 2,
+                          "gain": 1,
+                          "leftPhase": 0,
+                          "rightPhase": 0,
+                          "curve": [],
+                          "interpolation": "smooth"
+                        },
+                        {
+                          "id": "pair-2",
+                          "enabled": false,
+                          "solo": false,
+                          "leftHz": 275,
+                          "deltaHz": 2,
+                          "gain": 0.6,
+                          "leftPhase": 0,
+                          "rightPhase": 0,
+                          "curve": [],
+                          "interpolation": "smooth"
+                        }
+                      ],
+                      "noise": {
+                        "kind": "warm-phased",
+                        "level": 0.1,
+                        "movementDepth": 0.12,
+                        "sweepHz": 0.005,
+                        "delaySeconds": 0.002,
+                        "mix": 0.08,
+                        "width": 0.25,
+                        "phase": 0,
+                        "spectralProfile": "4b-warm",
+                        "stereoRelation": "correlated-delay"
+                      },
+                      "modulations": {
+                        "am": {
+                          "enabled": false,
+                          "rateHz": 4,
+                          "depth": 0,
+                          "phase": 0,
+                          "channelPhase": 0,
+                          "target": "tones",
+                          "shape": "sine"
+                        }
+                      },
+                      "timeline": {
+                        "durationSeconds": 1800,
+                        "entrySeconds": 180,
+                        "returnSeconds": 240,
+                        "anchorDomain": "steady"
+                      },
+                      "output": {
+                        "level": 0.8,
+                        "toneLevel": 0.08,
+                        "fadeSeconds": 0.5,
+                        "ceiling": "4b-static",
+                        "trim": 0.25
+                      }
+                    }
+                  ],
+                  "mix": {
+                    "version": "listener-mix.1",
+                    "preset": "balanced",
+                    "levels": {
+                      "warm": 0.7,
+                      "binaural": 0.6,
+                      "breathingTones": 0.45,
+                      "voice": 1,
+                      "bowl": 0.45
+                    }
+                  }
+                }
+              },
+              "id": "block-3"
+            }
+          ]
+        },
+        "guidanceProfile": "soft-felt-marshall.1",
+        "practiceNarration": {
+          "version": "concise.1",
+          "mode": "brief"
+        },
+        "recoveryHoldSound": "single"
+      },
+      "durationSeconds": 1526.5,
+      "stagesSha256": "c374a1adf846d52b8925acddd6e07f9cfe44be74298d8e7a7d32744a014e0881"
+    }
+  ]
+}
