@@ -14,22 +14,41 @@ function hash(frame, seed, lane) {
 }
 
 function makeField({ initial, curves_frames: operations }, fs) {
+    let completed = 0;
+    let settled = initial;
     return (frame, phase = false) => {
-        let sum = phase ? initial * frame : initial;
+        if (!phase) {
+            // Rendering only advances frames. Fold completed curves in their original order.
+            // A restored renderer starts with a fresh cursor and folds the same prefix.
+            while (completed < operations.length && frame >= operations[completed][1]) {
+                settled += operations[completed][2];
+                completed++;
+            }
+            let sum = settled;
+            for (let i = completed; i < operations.length; ++i) {
+                const row = operations[i];
+                const a = row[0], b = row[1], delta = row[2];
+                if (frame <= a) break;
+                const u = (frame - a) / (b - a);
+                sum += delta * (u * u * (3 - 2 * u));
+            }
+            return sum;
+        }
+        let sum = initial * frame;
         for (let i = 0; i < operations.length; ++i) {
             const row = operations[i];
             const a = row[0], b = row[1], delta = row[2];
             if (frame <= a) break;
             const duration = b - a;
             if (frame >= b) {
-                sum += delta * (phase ? duration * 0.5 + (frame - b) : 1);
+                sum += delta * (duration * 0.5 + (frame - b));
                 continue;
             }
             const u = (frame - a) / duration;
-            const weight = phase ? duration * u ** 3 * (1 - u * 0.5) : u * u * (3 - 2 * u);
+            const weight = duration * u ** 3 * (1 - u * 0.5);
             sum += delta * weight;
         }
-        return phase ? sum / fs : sum;
+        return sum / fs;
     };
 }
 

@@ -9,6 +9,33 @@ export const gentleProfile = /* @__PURE__ */ Object.freeze({
     id: 'bbw.narration-playback.gentle/1.0.0', onsetMs: 200, releaseMs: 350, duckReleaseMs: 650, suggestedLevel: .55,
 } as const);
 
+// Measured boundaries in the approved Marshall face cue. This treatment is for that fixture only.
+export const audibleEntry = /* @__PURE__ */ Object.freeze({
+    id: 'bbw.narration-playback.audible-entry/1.0.0', assetId: 'suite.body.face.v2', floor: .68,
+    entranceStartMs: 45, entranceEndMs: 135, keyStartMs: 50, releaseStartMs: 5240,
+} as const);
+export type AuditionProfile = typeof gentleProfile.id | typeof audibleEntry.id;
+
+export function shapeAuditionEntry(channel: Float32Array, rate: AcousticRate) {
+    const first = frames(audibleEntry.entranceStartMs, rate);
+    const unity = frames(audibleEntry.entranceEndMs, rate);
+    const release = frames(audibleEntry.releaseStartMs, rate);
+    const tail = channel.length - 1 - release;
+    if (tail < 1) throw new Error('The reference release is unavailable.');
+    const floor = audibleEntry.floor;
+    for (let i = 0; i < unity; i++) {
+        const t = i <= first ? 0 : (i - first) / (unity - first);
+        channel[i] *= floor + (1 - floor) * (.5 - .5 * Math.cos(Math.PI * t));
+    }
+    for (let i = release + 1; i < channel.length; i++) {
+        channel[i] *= floor + (1 - floor) * (.5 + .5 * Math.cos(Math.PI * (i - release) / tail));
+    }
+}
+
+export function auditionKey(rate: AcousticRate) {
+    return { start: frames(audibleEntry.keyStartMs, rate), end: frames(audibleEntry.releaseStartMs, rate) };
+}
+
 export interface NarrationRecording {
     readonly recordingId: string;
     readonly cueId: string;

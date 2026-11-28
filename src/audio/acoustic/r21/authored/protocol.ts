@@ -20,6 +20,7 @@ export interface DiagnosticCapture {
     audit?: boolean;
     auditionFromCheckpoint?: boolean;
     timingOnly?: boolean;
+    profileKernel?: boolean;
     stopFrame?: number;
 }
 export type AuthoredCommandName = 'start' | 'pause' | 'resume' | 'stop' | 'natural' | 'interrupt' | 'dispose';

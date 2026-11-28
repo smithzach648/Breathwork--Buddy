@@ -5,7 +5,7 @@ import { APPROVED_NARRATION } from '../../../../meditation-suite/voice-assets';
 import { type AuthoredScore } from './contract';
 import { availableMixSlots, limitAsset, validDecodedAsset, type DecodedAsset, type PreparedMix } from './orchestration';
 import { orchestrationVersion, type MixSelection } from './mix-config';
-import { envelopeNarration, gentleMargins } from './narration';
+import { audibleEntry, envelopeNarration, gentleMargins, shapeAuditionEntry } from './narration';
 
 export async function preloadAuthoredMix(context: AudioContext, score: AuthoredScore, selection: MixSelection, signal?: AbortSignal) {
     const entries = [...new Map(availableMixSlots(score, selection).map(({ asset }) => [asset.id, asset])).values()];
@@ -53,6 +53,10 @@ export async function preloadAuthoredMix(context: AudioContext, score: AuthoredS
             const { leading, trailing } = gentleMargins(score.rate);
             const withMargins = (channel: Float32Array) => {
                 const padded = new Float32Array(leading + channel.length + trailing);
+                if (selection.playbackProfile === audibleEntry.id) {
+                    if (entry.id !== audibleEntry.assetId) throw new Error('Unexpected narration reference.');
+                    shapeAuditionEntry(channel, score.rate);
+                }
                 padded.set(channel, leading);
                 envelopeNarration(padded, leading, trailing);
                 return padded;

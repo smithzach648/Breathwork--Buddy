@@ -21,6 +21,8 @@ class AuthoredCapture {
     readonly outRight: Float32Array;
     readonly timings: Float64Array;
     private readonly timer?: BigInt64Array;
+    private kernelTimings?: Float64Array;
+    private kernelBegan = 0;
     private offset = 0;
     private blocks = 0;
     private processed = 0;
@@ -36,7 +38,8 @@ class AuthoredCapture {
     private protectedGainDeviation = 0;
     private peak = 0;
     private nonfinite = 0;
-    constructor(length: number, readonly startFrame: number, clock?: SharedArrayBuffer, readonly timingOnly = false) {
+    constructor(length: number, readonly startFrame: number, clock?: SharedArrayBuffer, readonly timingOnly = false,
+        profileKernel = false) {
         if (!Number.isInteger(length) || length < 1 || length > sampleRate * 16)
             throw new Error('Invalid authored capture size.');
         const pcmLength = timingOnly ? 0 : length;
@@ -45,12 +48,18 @@ class AuthoredCapture {
         this.outLeft = new Float32Array(pcmLength);
         this.outRight = new Float32Array(pcmLength);
         this.timings = new Float64Array(timingOnly ? Math.ceil(length / 32) : length);
+        if (profileKernel) this.kernelTimings = new Float64Array(Math.ceil(length / 32));
         if (clock) this.timer = new BigInt64Array(clock);
     }
     now() {
         if (globalThis.performance) return globalThis.performance.now();
         return this.timer ? Number(Atomics.load(this.timer, 0)) / 1000 : Date.now();
     }
+    get kernelTap() { return this.kernelTimings ? this.measureKernel : undefined; }
+    private measureKernel = (inside: boolean) => {
+        if (inside) this.kernelBegan = this.now();
+        else if (this.blocks < this.kernelTimings!.length) this.kernelTimings![this.blocks] = this.now() - this.kernelBegan;
+    };
     tap = (left: Float32Array, right: Float32Array, stage: 'raw' | 'output', count: number) => {
         const length = Math.min(count, this.left.length - this.offset);
         const [l, r] = stage === 'raw' ? [this.left, this.right] : [this.outLeft, this.outRight];
@@ -104,13 +113,14 @@ class AuthoredCapture {
         port.postMessage({
             type: 'capture', raw: ears.slice(0, 2).map(ear => ear.subarray(0, this.offset)),
             output: ears.slice(2).map(ear => ear.subarray(0, this.offset)),
-            timings: this.timings.subarray(0, this.blocks), startFrame: this.startFrame,
+            timings: this.timings.subarray(0, this.blocks), kernelTimings: this.kernelTimings?.subarray(0, this.blocks),
+            startFrame: this.startFrame,
             frames: this.offset, processed: this.processed, callbacks: this.callbacks,
             gaps: this.gaps, firstGap: this.firstGap, rate: sampleRate, quantum: this.quantum,
             ...(this.buses ? { buses: this.buses.map(bus => bus.subarray(0, this.offset)) } : {}),
             ...(this.protected ? { audit: { peak: this.peak, nonfinite: this.nonfinite, protectedFrames: this.protectedFrames,
                 protectedSupplementalPeak: this.protectedSupplementalPeak, protectedGainDeviation: this.protectedGainDeviation } } : {}),
-        }, [...ears.map(ear => ear.buffer), this.timings.buffer, ...(this.buses?.map(bus => bus.buffer) ?? [])]);
+        }, [...ears.map(ear => ear.buffer), this.timings.buffer, ...(this.kernelTimings ? [this.kernelTimings.buffer] : []), ...(this.buses?.map(bus => bus.buffer) ?? [])]);
     }
 }
 
@@ -154,7 +164,7 @@ class AuthoredProcessor extends AudioWorkletProcessor {
             const renderer = createCheckedRenderer(verified, 'integrated', capture?.checkpoint);
             this.verified = verified;
             const start = (capture?.checkpoint as { frame?: number } | undefined)?.frame ?? 0;
-            if (capture) this.capture = new AuthoredCapture(capture.length, start, capture.timingClock, capture.timingOnly);
+            if (capture) this.capture = new AuthoredCapture(capture.length, start, capture.timingClock, capture.timingOnly, capture.profileKernel);
             if (capture?.buses) this.capture!.enableBuses();
             if (capture?.audit) this.capture!.enableAudit(timing.score.protected);
             if (capture?.stopFrame !== undefined) {
@@ -210,7 +220,7 @@ class AuthoredProcessor extends AudioWorkletProcessor {
             this.clock.stop();
         }
         const began = this.capture?.now() ?? 0;
-        const length = this.clock.render(left, right, this.capture?.timingOnly ? undefined : this.capture?.tap);
+        const length = this.clock.render(left, right, this.capture?.timingOnly ? undefined : this.capture?.tap, this.capture?.kernelTap);
         this.capture?.measure(length, left.length, began);
         if (this.clock.status === 'completed' || this.clock.status === 'ended-early') {
             this.capture?.send(this.port);

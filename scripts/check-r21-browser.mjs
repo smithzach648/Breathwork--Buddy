@@ -587,8 +587,8 @@ try {
     const rateSuffix = ['44100', '48000'].includes(process.env.BBW_SUSTAIN_RATE) ? '-' + process.env.BBW_SUSTAIN_RATE : '';
     const name = sustained ? (complete ? 'complete' : 'sustained') + rateSuffix + '-validation.json' :
         focusApp ? 'focus-app-validation.json' : narrate ?
-            process.env.BBW_NARRATION_CASES === 'bed-reference' ? 'narration-bed-reference-validation.json' : 'narration-validation.json' :
-            timingOnly ? 'combined-timing-validation.json' : appOnly ? 'combined-app-validation.json' :
+            process.env.BBW_NARRATION_REPORT ?? (process.env.BBW_NARRATION_CASES === 'bed-reference' ? 'narration-bed-reference-validation.json' : 'narration-validation.json') :
+            timingOnly ? 'combined-timing-validation.json' : appOnly ? (process.env.BBW_AUDITION_APP_STARTUP === '1' ? 'ordinary-startup-validation.json' : 'combined-app-validation.json') :
             verifyCombined ? 'combined-validation.json' : 'browser-validation.json';
     await writeFile(join(scratch, name), JSON.stringify(result, null, 2) + '\n');
     cdp?.close();

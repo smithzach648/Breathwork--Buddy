@@ -222,7 +222,7 @@ export class AuthoredClock {
             right[i] *= this.gain * fixtureGain;
         }
     }
-    render(left: Float32Array, right: Float32Array, capture?: Capture) {
+    render(left: Float32Array, right: Float32Array, capture?: Capture, kernelTiming?: (inside: boolean) => void) {
         if (left.length !== right.length || !left.length) throw new RangeError('Authored playback requires stereo quanta.');
         const running = this.status === 'playing' || this.status === 'pausing' || this.status === 'resuming' || this.status === 'stopping';
         if (!running) {
@@ -235,7 +235,9 @@ export class AuthoredClock {
         const l = length === left.length ? left : left.subarray(0, length);
         const r = length === right.length ? right : right.subarray(0, length);
         this.dispatch(this.frame + length);
+        kernelTiming?.(true);
         this.renderer(l, r);
+        kernelTiming?.(false);
         capture?.(l, r, 'raw', length);
         this.mix?.render(l, r, this.frame, length);
         this.applyGain(l, r, length);

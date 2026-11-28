@@ -1,8 +1,8 @@
 import { fitsReservation, type AuthoredScore, type Reservation } from './contract';
 import inventory from './orchestration-inventory.json';
-import { mixFixtureSeconds, orchestrationVersion, pacingVoiceReservation,
+import { entranceContexts, entranceTemplate, mixFixtureSeconds, orchestrationVersion, pacingVoiceReservation,
     type MixLevels, type MixSelection, type SupplementalBus } from './mix-config';
-import { gentleMargins, gentleProfile } from './narration';
+import { audibleEntry, auditionKey, gentleMargins, gentleProfile } from './narration';
 export interface DecodedAsset {
     id: string;
     left: Float32Array;
@@ -22,7 +22,7 @@ const fixture = [
     ['fixture-bowl', 'bowl', 5, 20, 'signals.bowl'],
     ['fixture-note-bowl', 'note', 5, 6.2, 'felt.inhale'],
 ] as const;
-const gentleFixture = [['fixture-gentle-voice', 'voice', 4, 11, 'suite.body.face.v2']] as const;
+const gentleFixture = [['fixture-gentle-voice', 'voice', 4, 11, audibleEntry.assetId]] as const;
 const peakLimit: Record<SupplementalBus, number> = { voice: .18, note: .105, signal: .115 };
 const duckDepth = 1 - 10 ** (-3 / 20);
 const tailFrames = (asset: InventoryEntry, rate: AuthoredScore['rate']) =>
@@ -40,10 +40,22 @@ export function mixSlots(score: AuthoredScore, selection: MixSelection) {
         !['room', 'rebal'].includes(selection.preparation?.space) || !validMixLevels(selection.levels) ||
         (selection.sharedPreparationVoice !== undefined && typeof selection.sharedPreparationVoice !== 'boolean') ||
         (selection.playbackProfile !== undefined &&
-            (selection.mode !== 'fixture' || selection.playbackProfile !== gentleProfile.id)))
+            (selection.mode !== 'fixture' || ![gentleProfile.id, audibleEntry.id].includes(selection.playbackProfile))) ||
+        (selection.entranceContext !== undefined &&
+            (!selection.playbackProfile || !Object.hasOwn(entranceContexts, selection.entranceContext) ||
+                (selection.entranceContext !== 'quick' && score.id !== entranceTemplate))))
         throw new Error('Invalid authored audio selection.');
     const slots: { reservation: Reservation; asset: InventoryEntry }[] = [];
     if (selection.mode === 'fixture') {
+        const context = selection.entranceContext && entranceContexts[selection.entranceContext];
+        if (context && context.reservation) {
+            const reservation = score.reservations.find(slot => slot.id === context.reservation && slot.bus === 'voice' &&
+                slot.start_frame === context.startSeconds * score.rate);
+            const stage = reservation && score.stages.find(stage => !stage.quiet &&
+                stage.start_frame <= reservation.start_frame && stage.end_frame >= reservation.end_frame);
+            if (reservation && stage) slots.push({ reservation, asset: known.get(audibleEntry.assetId)! });
+            return slots;
+        }
         for (const [id, bus, a, b, assetId] of selection.playbackProfile ? gentleFixture : fixture) {
             if (bus === 'voice' && score.variant.guidance === 'off') continue;
             if (bus === 'note' && !selection.notes) continue;
@@ -180,7 +192,10 @@ export class AuthoredMix {
                 throw new Error('Invalid preloaded authored asset.');
             assets.set(asset.id, asset);
         }
-        if (mix.selection.mode === 'fixture') this.evaluationEnd = Math.min(score.frames, fixtureOffset + mixFixtureSeconds * score.rate);
+        const quick = mix.selection.entranceContext === undefined || mix.selection.entranceContext === 'quick';
+        if (mix.selection.mode === 'fixture' && quick) this.evaluationEnd = Math.min(score.frames, fixtureOffset + mixFixtureSeconds * score.rate);
+        if (!quick && fixtureOffset) throw new Error('Scored listening contexts start from frame zero.');
+        const voiceKey = mix.selection.entranceContext || mix.selection.playbackProfile === audibleEntry.id ? auditionKey(score.rate) : undefined;
         const levels = mix.selection.levels;
         this.voice = new Bus(levels.voice);
         this.note = new Bus(levels.note);
@@ -201,7 +216,8 @@ export class AuthoredMix {
                 continue;
             this[asset.bus as SupplementalBus].clips.push({ start, end: start + buffer.left.length, asset: buffer,
                 pacingOnly: reservation.id === pacingVoiceReservation,
-                voiceStart: start + padding.leading, voiceEnd: start + buffer.left.length - padding.trailing });
+                voiceStart: start + padding.leading + (voiceKey?.start ?? 0),
+                voiceEnd: voiceKey ? start + padding.leading + voiceKey.end : start + buffer.left.length - padding.trailing });
         }
         for (const bus of [this.voice, this.note, this.signal]) {
             bus.clips.sort((a, b) => a.start - b.start);

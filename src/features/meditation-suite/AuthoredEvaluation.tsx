@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { getProgram } from '../../audio/acoustic/r21/registry';
 import { neutralTiming, type Breath, type TimingOptions } from '../../audio/acoustic/r21/authored/contract';
 import { authoredActive, type AuthoredStatus } from '../../audio/acoustic/r21/authored/protocol';
-import { mixDefaults, mixFixtureSeconds, type MixLevels, type PreparationChoices } from '../../audio/acoustic/r21/authored/mix-config';
-import { gentleProfile } from '../../audio/acoustic/r21/authored/narration';
+import { entranceContexts, entranceTemplate, mixDefaults, mixFixtureSeconds, type EntranceContext, type MixLevels, type PreparationChoices } from '../../audio/acoustic/r21/authored/mix-config';
+import { audibleEntry, gentleProfile, type AuditionProfile } from '../../audio/acoustic/r21/authored/narration';
 import type { PracticeRuntime } from '../../session/runtime';
 
 const choices = ['settle-into-support', 'maps-and-margins', 'room-to-begin-again', 'a-question-to-carry',
@@ -45,14 +45,19 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
     const [preparation, setPreparation] = useState<PreparationChoices>({ tuning: 'quiet', space: 'room' });
     const [intent, setIntent] = useState<TimingOptions['intent']>('neutral');
     const [record, setRecord] = useState(false);
-    const [entranceCheck, setEntranceCheck] = useState(false);
+    const [audition, setAudition] = useState<EntranceContext | null>(null);
+    const [auditionContext, setAuditionContext] = useState<EntranceContext>('quick');
+    const [auditionProfile, setAuditionProfile] = useState<AuditionProfile>(gentleProfile.id);
+    const [auditionLevel, setAuditionLevel] = useState(gentleProfile.suggestedLevel as number);
+    const [auditionBed, setAuditionBed] = useState(.35);
     const active = authoredActive(state);
     const program = getProgram(id)!;
     const living = program.collection === 'living-substrate';
-    const live = state.launch?.templateId === id ? state.launch : undefined;
+    const fixture = state.mixMode === 'fixture';
+    const scoredAudition = fixture && audition && audition !== 'quick';
+    const live = state.launch?.templateId === (fixture && audition ? entranceTemplate : id) ? state.launch : undefined;
     const current = live && state.position;
     const seconds = current ? current.frame / live.rate : 0;
-    const fixture = state.mixMode === 'fixture';
     const holds = breath === '4-4-6' || breath === '4-7-8';
     const text = current && !current.stage.quiet && active && state.mixMode === 'preparation' && live.options.guidance !== 'off' ?
         preparationPrompt(seconds, preparation, live.options.breath, current.naturalAt !== null, live.options.intent,
@@ -67,13 +72,15 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
         // Focus Practice pins the canonical silent set and a cue-enabled set. Playback opt-ins remain independent.
         const reserve = selectedBreath !== 'natural' || selectedGuidance !== 'off' || selectedIntent !== 'neutral' || notes || chimes;
         const options: TimingOptions = { ...neutralTiming, breath: selectedBreath, guidance: selectedGuidance, intent: selectedIntent,
-            ...(living ? { register } : {}), chime: living ? chimes : reserve, note: living ? notes : reserve };
-        setEntranceCheck(gentle);
-        const fixtureLevels = gentle ? { ...levels, voice: Math.min(levels.voice, gentleProfile.suggestedLevel) } : levels;
+            ...(living && !gentle ? { register } : {}), chime: living && !gentle ? chimes : reserve, note: living && !gentle ? notes : reserve };
+        setAudition(gentle ? auditionContext : null);
+        const fixtureLevels = gentle ? { ...levels, voice: auditionLevel, bed: auditionBed } : levels;
         if (gentle) setLevels(fixtureLevels);
-        void runtime.startAuthored({ templateId: id, options, bed: levels.bed, recordEvaluation: record && !useFixture,
+        void runtime.startAuthored({ templateId: gentle ? entranceTemplate : id, options, bed: fixtureLevels.bed,
+            recordEvaluation: record && !useFixture,
             ...(!bedOnly || useFixture ? { mix: { mode, notes: useFixture || notes, chimes: useFixture || chimes,
-                preparation, levels: fixtureLevels, ...(gentle ? { playbackProfile: gentleProfile.id } : {}) } } : {}) });
+                preparation, levels: fixtureLevels,
+                ...(gentle ? { playbackProfile: auditionProfile, entranceContext: auditionContext } : {}) } } : {}) });
     }
     function changeLevel(bus: keyof MixLevels, level: number) {
         const next = { ...levels, [bus]: level };
@@ -151,9 +158,10 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
                 <label key={bus} className="volume-control">{levelLabels[bus]} <input type="range" min="0" max="1" step=".01"
                     value={levels[bus]} onChange={e => changeLevel(bus, e.currentTarget.valueAsNumber)} /></label>)}
         </fieldset>
-        {fixture && <p>{entranceCheck ? 'Narration entrance check with existing Marshall speech, a quiet lead-in, and gentle playback margins.' :
+        {fixture && <p>{audition ? entranceContexts[audition].label :
             'Engineering mix check with existing Marshall speech, a Soft Felt note and the short and original singing bowls.'}</p>}
-        <p aria-label="Authored elapsed and planned">{time(seconds)} / {time(fixture ? mixFixtureSeconds : program.durationMs / 1000)}</p>
+        <p aria-label="Authored elapsed and planned">{time(seconds)} / {time(fixture && !scoredAudition ?
+            mixFixtureSeconds : (scoredAudition ? getProgram(entranceTemplate)! : program).durationMs / 1000)}</p>
         {current && <p aria-label="Current authored stage">{current.stage.role.replaceAll('-', ' ')}
             {current.stage.quiet ? ' · quiet interval' : ''}</p>}
         {current?.pacingPhase && <p aria-label="Current breath phase">{current.pacingPhase}</p>}
@@ -170,8 +178,6 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
             </button>
             <button className="button" onClick={() => start(true)}
                 disabled={active || blocked || state.savePending || state.saved === false}>Play 21-second mix check</button>
-            <button className="button" onClick={() => start(true, true)}
-                disabled={active || blocked || state.savePending || state.saved === false}>Play narration entrance check</button>
             <button className="button" onClick={() => runtime.audio.pauseAuthored?.()} disabled={state.status !== 'playing'}>Pause</button>
             <button className="button" onClick={() => void runtime.audio.resumeAuthored?.()} disabled={!paused}>Resume</button>
             <button className="button" onClick={() => runtime.audio.stopAuthored?.()}
@@ -181,6 +187,35 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
             <button className="button" onClick={() => runtime.audio.naturalAuthored?.()}
                 disabled={state.status !== 'playing' || !current || !current.canOverride}>Breathe Naturally</button>
         </div>
+        <details>
+            <summary>Narration entrance comparison</summary>
+            <fieldset disabled={active || blocked || state.savePending || state.saved === false}>
+                <label>Listening context
+                    <select value={auditionContext} onChange={e => setAuditionContext(e.currentTarget.value as EntranceContext)}>
+                        {Object.entries(entranceContexts).map(([value, { label }]) =>
+                            <option key={value} value={value}>{label}</option>)}
+                    </select>
+                </label>
+                <label>Entrance treatment
+                    <select value={auditionProfile} onChange={e => setAuditionProfile(e.currentTarget.value as AuditionProfile)}>
+                        <option value={gentleProfile.id}>Reference (original delivery)</option>
+                        <option value={audibleEntry.id}>Softened audible entrance</option>
+                    </select>
+                </label>
+                <label>Starting voice level
+                    <select value={auditionLevel} onChange={e => setAuditionLevel(Number(e.currentTarget.value))}>
+                        <option value={.55}>55%</option><option value={.38}>38%</option>
+                    </select>
+                </label>
+                <label>Starting bed level
+                    <select value={auditionBed} onChange={e => setAuditionBed(Number(e.currentTarget.value))}>
+                        <option value={.35}>35%</option><option value={1}>100%</option>
+                    </select>
+                </label>
+                <p>Each comparison plays one approved Marshall passage. The longer checks play from the beginning and retain the scored quiet intervals. You can stop after the passage.</p>
+                <button className="button" onClick={() => start(true, true)}>Play narration entrance check</button>
+            </fieldset>
+        </details>
         {state.problem && <p role="alert">{state.problem}</p>}
         {state.savePending && <p role="status">Saving evaluation…</p>}
         {state.saved && <p role="status">Evaluation saved separately from History.</p>}
