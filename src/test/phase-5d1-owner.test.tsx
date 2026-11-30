@@ -7,7 +7,10 @@ import { PracticeRuntime, type RuntimeAudio } from '../session/runtime';
 import { WakeLockController } from '../session/wake-lock';
 import { FakeTiming } from './fake-time';
 
-vi.mock('../audio/acoustic/r21/feature', () => ({ integratedPreviewAvailable: true, integratedPreviewBuild: true }));
+vi.mock('../audio/acoustic/r21/feature', () => ({
+    integratedPreviewAvailable: true, integratedPreviewBuild: true,
+    integratedApplicationAvailable: false, integratedApplicationBuild: false,
+}));
 const sw = vi.hoisted(() => ({ update: vi.fn() }));
 vi.mock('virtual:pwa-register/react', () => ({
     useRegisterSW: () => ({ needRefresh: [true], offlineReady: [true], updateServiceWorker: sw.update }),

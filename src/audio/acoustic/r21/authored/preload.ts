@@ -6,8 +6,12 @@ import { type AuthoredScore } from './contract';
 import { availableMixSlots, limitAsset, validDecodedAsset, type DecodedAsset, type PreparedMix } from './orchestration';
 import { orchestrationVersion, type MixSelection } from './mix-config';
 import { audibleEntry, envelopeNarration, gentleMargins, shapeAuditionEntry } from './narration';
+import { preloadElder, type ElderPayload, type ElderRequest } from './elder-pack';
+import { elderRevisedPreview } from './revised';
+import { integratedApplicationBuild } from '../feature';
+import { readMelodicSample } from './melodic-samples';
 
-export async function preloadAuthoredMix(context: AudioContext, score: AuthoredScore, selection: MixSelection, signal?: AbortSignal) {
+export async function preloadAuthoredMix(context: AudioContext, score: AuthoredScore, selection: MixSelection, signal?: AbortSignal, elder?: ElderRequest, elderScore = score) {
     const entries = [...new Map(availableMixSlots(score, selection).map(({ asset }) => [asset.id, asset])).values()];
     const available = new Map<string, DecodedAsset>();
     const loading = new AbortController();
@@ -23,8 +27,10 @@ export async function preloadAuthoredMix(context: AudioContext, score: AuthoredS
     const tasks = entries.map(async entry => {
         try {
             if (loading.signal.aborted) return;
-            let buffer: AudioBuffer;
-            if (entry.bus === 'note') {
+            let buffer: AudioBuffer | undefined;
+            if ('kind' in entry) {
+                buffer = await readMelodicSample(context, entry.id, loading.signal);
+            } else if (entry.bus === 'note') {
                 const phase = entry.id === 'felt.hold-in' ? 'hold-in' : entry.id === 'felt.exhale' ? 'exhale' : 'inhale';
                 const offline = new OfflineAudioContext(1, entry.decodedFrames[score.rate], score.rate);
                 scheduleSoftNote(offline, offline.destination, softNoteHz(phase, 0, 4), 0, phase === 'hold-in', 'felt', .42);
@@ -42,7 +48,7 @@ export async function preloadAuthoredMix(context: AudioContext, score: AuthoredS
                     loading.signal.aborted) return;
                 buffer = await context.decodeAudioData(data);
             }
-            if (loading.signal.aborted || buffer.sampleRate !== score.rate || buffer.numberOfChannels < 1 || buffer.numberOfChannels > 2) return;
+            if (!buffer || loading.signal.aborted || buffer.sampleRate !== score.rate || buffer.numberOfChannels < 1 || buffer.numberOfChannels > 2) return;
             const prepared = limitAsset(entry.id, buffer.getChannelData(0).slice(),
                 buffer.numberOfChannels === 2 ? buffer.getChannelData(1).slice() : undefined);
             if (!validDecodedAsset(prepared, score.rate)) return;
@@ -67,10 +73,27 @@ export async function preloadAuthoredMix(context: AudioContext, score: AuthoredS
             // An optional sound can disappear or fail to decode. Keep the scored reservation quiet.
         }
     });
-    await Promise.race([Promise.all(tasks), cutoff]);
+    let elderPayload: ElderPayload | undefined;
+    const voiceScore = elderRevisedPreview && elder?.revised ? score : elderScore;
+    let expected = elder && voiceScore.reservations.some(slot => slot.bus === 'voice') ? ['elder-manifest'] : [];
+    const narration = elder && expected.length ? (async () => {
+        const { collection } = elder.launch;
+        const local = integratedApplicationBuild ? await import('./offline-resources') : undefined;
+        await preloadElder(context, elderScore, elder, loading.signal, (payload, keys) => {
+            elderPayload = payload;
+            expected = keys;
+        }, local && {
+            read: file => local.readInstalledElder(collection, file),
+            unavailable: (file, corrupt) => local.markElderUnavailable(collection, file, corrupt),
+        });
+    })().catch(() => {}) : undefined;
+    await Promise.race([Promise.all([...tasks, narration]), cutoff]);
     clearTimeout(timeout);
     signal?.removeEventListener('abort', abort);
     const assets = entries.flatMap(entry => available.get(entry.id) ?? []);
-    const missing = entries.filter(entry => !available.has(entry.id)).map(entry => entry.id);
-    return { mix: { version: orchestrationVersion, selection, assets } satisfies PreparedMix, missing };
+    const loadedElder = elderPayload?.assets.map(asset => asset.recordingKey) ?? [];
+    const missing = [...entries.filter(entry => !available.has(entry.id)).map(entry => entry.id),
+        ...expected.filter(key => !loadedElder.includes(key))];
+    return { mix: { version: orchestrationVersion, selection, assets, ...(elderPayload ? { elder: elderPayload } : {}) } satisfies PreparedMix,
+        missing, loadedElder };
 }

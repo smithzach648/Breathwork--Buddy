@@ -1,0 +1,89 @@
+{
+  "profile": "bbw.preparation-felt-pentatonic/1.0.0",
+  "referenceZipSha256": "a3da20d8179228495c4c945b3ba3f6bf4c4734f631899a58e74a56fe10208f80",
+  "gain": 0.4,
+  "sampleRate": 44100,
+  "samples": {
+    "felt.melodic.d.onset": {
+      "sha256": "3483a5664f362f0bb02120661dd35793f02250414c366633edb78e3cdbd4314c",
+      "bytes": 61784,
+      "frames": 30870,
+      "sourceMember": "samples/D3_accent.wav",
+      "sourceSha256": "a52131b00c678f717d444a570ffb099f806423dae585bcb64ce133f444913f02",
+      "peakLinear": 0.1004638671875
+    },
+    "felt.melodic.d.count": {
+      "sha256": "4593a8347aeb01ca639ec760feac0e84815081d35cc63b24564448060afdcfd4",
+      "bytes": 51288,
+      "frames": 25622,
+      "sourceMember": "samples/D3_count.wav",
+      "sourceSha256": "1bf73c7aba3b4e3b6a92be6ba695ffdacf6955970ebaf194652cc18b9a50654a",
+      "peakLinear": 0.040008544921875
+    },
+    "felt.melodic.e.onset": {
+      "sha256": "8fabd768ea51c25ba975e439db6336e992563c15a444309170e4e3209024195d",
+      "bytes": 61784,
+      "frames": 30870,
+      "sourceMember": "samples/E3_accent.wav",
+      "sourceSha256": "a60460e32f0c218f4e3176933c277cc93af9abedccff6349b65381238aabb4b5",
+      "peakLinear": 0.1004638671875
+    },
+    "felt.melodic.e.count": {
+      "sha256": "67de297490a4ad6e09a7c3964f620b75a604b730e28576546da8ccabf6abbefe",
+      "bytes": 51288,
+      "frames": 25622,
+      "sourceMember": "samples/E3_count.wav",
+      "sourceSha256": "0335d8cfddff001e8362cd5e44e24a48a871440527a94008d19d9ad7f4810689",
+      "peakLinear": 0.040008544921875
+    },
+    "felt.melodic.fs.onset": {
+      "sha256": "570abafac21187deca0a28075880dbe9ef491ae8e062aab4a3673c4b5c27fa7a",
+      "bytes": 61784,
+      "frames": 30870,
+      "sourceMember": "samples/Fsharp3_accent.wav",
+      "sourceSha256": "8571e0697654767bb64a6435e3d58fdcf388d9b45ad2518af2a35051543544a3",
+      "peakLinear": 0.1004638671875
+    },
+    "felt.melodic.fs.count": {
+      "sha256": "19a7ded51d5de3df648731fa71fb43dd345ad7540ef42d33cdee6542f76d8ee7",
+      "bytes": 51288,
+      "frames": 25622,
+      "sourceMember": "samples/Fsharp3_count.wav",
+      "sourceSha256": "ed3a96879c09404ec39eacea91f93af4470e06277aa90fc42e4ca3416e23eb7e",
+      "peakLinear": 0.040008544921875
+    },
+    "felt.melodic.a.onset": {
+      "sha256": "4e1e838b54c33a194fabce4e513096ee3186677f13309ece656495355ece63a3",
+      "bytes": 61784,
+      "frames": 30870,
+      "sourceMember": "samples/A3_accent.wav",
+      "sourceSha256": "df440afa42d2d53685814c0ab024a6c34f28ad45fb79c6312046419e2c64699e",
+      "peakLinear": 0.1004638671875
+    },
+    "felt.melodic.a.count": {
+      "sha256": "4fb125fec3e32390080ee8954610b001a87a8eea4fb5a1e292531145fea3c0b6",
+      "bytes": 51288,
+      "frames": 25622,
+      "sourceMember": "samples/A3_count.wav",
+      "sourceSha256": "331450786a03aab1404f03babb056b2629e6c6b8c2080db6d11e277883c14d64",
+      "peakLinear": 0.040008544921875
+    },
+    "felt.melodic.b.onset": {
+      "sha256": "fc83ee017b06f4465b2b14753834b78a17f76cb3bc0f213c201621de95b7d9ab",
+      "bytes": 61784,
+      "frames": 30870,
+      "sourceMember": "samples/B3_accent.wav",
+      "sourceSha256": "b430ca8b09e9f80d43a7402a2f778e5b824e6dc7d2f275c3715f6a095e24b140",
+      "peakLinear": 0.1004638671875
+    },
+    "felt.melodic.b.count": {
+      "sha256": "6aa2f9b15cbd2ddc3f2492e25dc5b8134a00a4a2919e5ab8a189112f082cf0cb",
+      "bytes": 51288,
+      "frames": 25622,
+      "sourceMember": "samples/B3_count.wav",
+      "sourceSha256": "2bbe42d339ea0d4efcd742f63bc363b9d22f3aa44b4eb5dfe5f2df0a4d5b5130",
+      "peakLinear": 0.040008544921875
+    }
+  },
+  "synthesisSourceSha256": "40508d5f2de132544069629824f5e9e0ffb4f2d85c342bf9807d8e6b560ff59e"
+}

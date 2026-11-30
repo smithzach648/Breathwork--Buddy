@@ -15,7 +15,7 @@ for(const name of ['prepare-worker','suite-worklet']){const asset=files.find(fil
 const js=files.filter(file=>file.endsWith('.js')&&!/sw\.js|workbox-/.test(file)).map(file=>fs.readFileSync(file,'utf8')).join('\n');
 assert.ok(!/acoustic-laboratory-v1|Build a journey|Export journey JSON/.test(js),'standalone lab UI/player excluded');
 assert.ok(!/routineQA|suiteQA|localhost:4187/.test(js),'QA excluded');
-assert.ok(!/Authored Transport Evaluation|bbw\.authored-orchestration|fixture-note|protectedWindow|Choose Settle Into Support|Prior comfort with a full introductory journey|bbw\.authored-narration-pack|bbw\.narration-playback\.(gentle|audible-entry)|Narration entrance comparison|breathwork-buddy-authored-history-v1/.test(js) &&
+assert.ok(!/Authored Transport Evaluation|bbw\.authored-orchestration|fixture-note|protectedWindow|Choose Settle Into Support|Prior comfort with a full introductory journey|bbw\.authored-narration-pack|bbw\.narration-playback\.(gentle|audible-entry)|Narration entrance comparison|bbw\.authored-independent-launch|bbw\.authored-supplemental-score|bbw\.phase-markers|Six preparation bowl markers|Living Substrate|elder-preview\/|breathwork-buddy-authored-history-v1/.test(js) &&
   files.every(file=>!/(authored-worklet|_virtual_r21-preview-assets|launches-44|launches-48)/.test(path.basename(file))),
   'authored evaluation assets, inventory and processor excluded');
 const manifest=JSON.parse(fs.readFileSync('dist/manifest.webmanifest','utf8'));

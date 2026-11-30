@@ -14,7 +14,7 @@ export type SupplementalBus = 'voice' | 'note' | 'signal';
 export type MixLevels = Record<'bed' | SupplementalBus, number>;
 export type PreparationChoices = { tuning: 'quiet' | 'hum'; space: 'room' | 'rebal' };
 export interface MixSelection {
-    mode: 'preparation' | 'fixture';
+    mode: 'preparation' | 'fixture' | 'independent';
     sharedPreparationVoice?: boolean;
     playbackProfile?: import('./narration').AuditionProfile;
     entranceContext?: EntranceContext;
@@ -22,5 +22,9 @@ export interface MixSelection {
     chimes: boolean;
     preparation: PreparationChoices;
     levels: MixLevels;
+}
+export function independentMix(options: import('./independent').IndependentOptions, levels: MixLevels): MixSelection {
+    return { mode: 'independent', notes: options.softFelt, chimes: options.prepSignals,
+        preparation: { tuning: options.privateHum ? 'hum' : 'quiet', space: 'rebal' }, levels };
 }
 export const mixDefaults: MixLevels = { bed: 1, voice: .85, note: .8, signal: .75 };

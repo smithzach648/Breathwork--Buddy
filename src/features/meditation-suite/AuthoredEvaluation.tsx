@@ -2,12 +2,17 @@ import { useState } from 'react';
 import { getProgram } from '../../audio/acoustic/r21/registry';
 import { neutralTiming, type Breath, type TimingOptions } from '../../audio/acoustic/r21/authored/contract';
 import { authoredActive, type AuthoredStatus } from '../../audio/acoustic/r21/authored/protocol';
-import { entranceContexts, entranceTemplate, mixDefaults, mixFixtureSeconds, type EntranceContext, type MixLevels, type PreparationChoices } from '../../audio/acoustic/r21/authored/mix-config';
+import { entranceContexts, entranceTemplate, independentMix, mixDefaults, mixFixtureSeconds, type EntranceContext, type MixLevels, type PreparationChoices } from '../../audio/acoustic/r21/authored/mix-config';
 import { audibleEntry, gentleProfile, type AuditionProfile } from '../../audio/acoustic/r21/authored/narration';
 import type { PracticeRuntime } from '../../session/runtime';
+import { independentBase } from '../../audio/acoustic/r21/authored/independent';
+import { elderPreviewAvailable } from '../../audio/acoustic/r21/authored/elder-pack';
+import { focusEntries } from '../focus-practice/catalog';
+import { IndependentPreparation, useIndependentSetup } from '../focus-practice/IndependentPreparation';
 
-const choices = ['settle-into-support', 'maps-and-margins', 'room-to-begin-again', 'a-question-to-carry',
-    'living-substrate.warmth-returns', 'living-substrate.space-between'];
+const choices = ['settle-into-support', 'room-to-notice', 'a-question-to-carry', 'a-moment-revisited', 'maps-and-margins', 'room-to-begin-again',
+    'living-substrate.warmth-returns', 'living-substrate.beneath-the-noise', 'living-substrate.stillpoint',
+    'living-substrate.seed', 'living-substrate.fracture-and-fusion', 'living-substrate.space-between'];
 const levelLabels: Record<keyof MixLevels, string> = { bed: 'Acoustic bed', voice: 'Voice', note: 'Soft Felt', signal: 'Bowl and chime' };
 
 function preparationPrompt(seconds: number, preparation: PreparationChoices, breath: Breath, natural: boolean,
@@ -42,6 +47,7 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
     const [chimes, setChimes] = useState(false);
     const [bedOnly, setBedOnly] = useState(false);
     const [holdOptIn, setHoldOptIn] = useState(false);
+    const [pilot, setPilot] = useState({ priorComfort: false, consent: false });
     const [preparation, setPreparation] = useState<PreparationChoices>({ tuning: 'quiet', space: 'room' });
     const [intent, setIntent] = useState<TimingOptions['intent']>('neutral');
     const [record, setRecord] = useState(false);
@@ -53,6 +59,8 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
     const active = authoredActive(state);
     const program = getProgram(id)!;
     const living = program.collection === 'living-substrate';
+    const independent = useIndependentSetup(breath, living ? 'living-substrate' : 'focus-practice', register);
+    const needsConsent = independent.enabled && !!focusEntries.find(entry => entry.id === id)?.consent.required_on_each_launch;
     const fixture = state.mixMode === 'fixture';
     const scoredAudition = fixture && audition && audition !== 'quick';
     const live = state.launch?.templateId === (fixture && audition ? entranceTemplate : id) ? state.launch : undefined;
@@ -64,6 +72,16 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
             live.options.guidance === 'familiar') : undefined;
     const paused = state.status === 'paused' || (state.status === 'interrupted' && state.resumeAvailable);
     function start(useFixture = false, gentle = false) {
+        if (independent.enabled && !useFixture) {
+            const candidate = independent.options;
+            setAudition(null);
+            void runtime.startAuthored({ templateId: id, options: independentBase(candidate), bed: levels.bed,
+                recordEvaluation: false, independent: candidate, independentHoldOptIn: holdOptIn, independentPilot: pilot,
+                mix: independentMix(candidate, levels) });
+            setPilot({ priorComfort: false, consent: false });
+            setHoldOptIn(false);
+            return;
+        }
         const mode = useFixture ? 'fixture' : 'preparation';
         const introductory = useFixture || bedOnly;
         const selectedBreath = introductory ? 'natural' : breath;
@@ -89,20 +107,22 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
     }
     return <section className="panel" aria-labelledby="authored-transport-title">
         <h2 id="authored-transport-title">Authored Transport Evaluation</h2>
-        <p>Local preview with approved preparation sounds. New Focus Practice and Living Substrate narration is still pending.</p>
+        <p>Local engineering preview with approved preparation sounds. {elderPreviewAvailable && 'For Elder narration, open a journey in Focus Practice.'}</p>
         <fieldset disabled={active || blocked}>
             <label>Authored pathway
                 <select value={id} onChange={e => {
                     const next = e.currentTarget.value;
                     setId(next);
+                    setPilot({ priorComfort: false, consent: false });
                     setBreath(next === 'a-question-to-carry' ? '5-5' : 'natural');
                     setHoldOptIn(false);
                 }}>
                     {choices.map(choice => <option key={choice} value={choice}>{getProgram(choice)?.title}</option>)}
                 </select>
             </label>
-            <label><input type="checkbox" checked={bedOnly} onChange={e => setBedOnly(e.currentTarget.checked)} /> Bed-only comparison</label>
-            <fieldset disabled={bedOnly}>
+            <label><input type="checkbox" checked={independent.enabled} onChange={e => independent.setEnabled(e.currentTarget.checked)} /> Use independent setup (preview)</label>
+            {!independent.enabled && <label><input type="checkbox" checked={bedOnly} onChange={e => setBedOnly(e.currentTarget.checked)} /> Bed-only comparison</label>}
+            <fieldset disabled={bedOnly && !independent.enabled}>
             <label>Preparation pacing
                 <select value={breath} onChange={e => { setBreath(e.currentTarget.value as Breath); setHoldOptIn(false); }}>
                     <option value="natural">Natural</option>
@@ -113,6 +133,18 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
             </label>
             {holds && <label><input type="checkbox" checked={holdOptIn} onChange={e => setHoldOptIn(e.currentTarget.checked)} />
                 Use this rhythm with a breath hold. Switch to natural breathing at any time.</label>}
+            {independent.enabled ? <>
+                {living && <label>Living Substrate register <select value={register} onChange={e => setRegister(e.currentTarget.value as 'plain' | 'poetic')}>
+                    <option value="plain">Plain</option><option value="poetic">Poetic</option>
+                </select></label>}
+                {needsConsent && <fieldset><legend>Pilot consent</legend>
+                    <label><input type="checkbox" checked={pilot.priorComfort} onChange={e => setPilot({ ...pilot, priorComfort: e.currentTarget.checked })} />
+                        I've completed an introductory journey and felt comfortable.</label>
+                    <label><input type="checkbox" checked={pilot.consent} onChange={e => setPilot({ ...pilot, consent: e.currentTarget.checked })} />
+                        I choose to start this pilot now.</label>
+                </fieldset>}
+                {!active && <IndependentPreparation settings={independent} />}
+            </> : <>
             <label>Guidance
                 <select value={guidance} onChange={e => setGuidance(e.currentTarget.value as TimingOptions['guidance'])}>
                     <option value="off">Off</option>
@@ -143,11 +175,12 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
                     <option value="neutral">Neutral</option><option value="spiritual">Spiritual</option>
                 </select>
             </label>
+            </>}
             </fieldset>
-            <label><input type="checkbox" checked={record} onChange={e => setRecord(e.currentTarget.checked)} />
-                Save this evaluation separately from History</label>
+            {!independent.enabled && <label><input type="checkbox" checked={record} onChange={e => setRecord(e.currentTarget.checked)} />
+                Save this evaluation separately from History</label>}
         </fieldset>
-        {!bedOnly && <details>
+        {!independent.enabled && !bedOnly && <details>
             <summary>Read the preparation cues</summary>
             <ol>{[0, 120, 420, 570, 720, 840].map(at => <li key={at}>
                 {time(at)} {preparationPrompt(at, preparation, breath, false, intent)}</li>)}</ol>
@@ -162,7 +195,7 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
             'Engineering mix check with existing Marshall speech, a Soft Felt note and the short and original singing bowls.'}</p>}
         <p aria-label="Authored elapsed and planned">{time(seconds)} / {time(fixture && !scoredAudition ?
             mixFixtureSeconds : (scoredAudition ? getProgram(entranceTemplate)! : program).durationMs / 1000)}</p>
-        {current && <p aria-label="Current authored stage">{current.stage.role.replaceAll('-', ' ')}
+        {current && <p aria-label="Current authored stage">{state.mixMode === 'independent' && current.stage.role === 'surrounding-space' ? 'Resonant Field' : current.stage.role.replaceAll('-', ' ')}
             {current.stage.quiet ? ' · quiet interval' : ''}</p>}
         {current?.pacingPhase && <p aria-label="Current breath phase">{current.pacingPhase}</p>}
         {text && <p>{text}</p>}
@@ -173,7 +206,7 @@ export function AuthoredEvaluation({ runtime, state, blocked }: { runtime: Pract
             {current.naturalAt !== null ? ' · Natural breathing selected' : ''}</p>}
         <div className="practice-actions">
             <button className="button primary" onClick={() => start()}
-                disabled={active || blocked || (!bedOnly && holds && !holdOptIn) || state.savePending || state.saved === false}>
+                disabled={active || blocked || ((independent.enabled || !bedOnly) && holds && !holdOptIn) || (needsConsent && (!pilot.priorComfort || !pilot.consent)) || state.savePending || state.saved === false}>
                 {state.status === 'interrupted' ? 'Restart' : 'Start'}
             </button>
             <button className="button" onClick={() => start(true)}

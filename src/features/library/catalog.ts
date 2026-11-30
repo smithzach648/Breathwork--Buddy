@@ -17,5 +17,5 @@ export const PRACTICE_CARDS:PracticeCard[]=[
 ];
 export const UI_KEY='breathward-ui-v1';
 export interface LibraryState {favorites:string[];last?:string;}
-export function readLibrary():LibraryState {try{const v=JSON.parse(localStorage.getItem(UI_KEY)||'null');return {favorites:Array.isArray(v?.favorites)?v.favorites.filter((id:unknown)=>typeof id==='string'&&PRACTICE_CARDS.some(p=>p.id===id)):['box','journey-foundation'],last:typeof v?.last==='string'?v.last:undefined};}catch{return {favorites:['box','journey-foundation']};}}
+export function readLibrary():LibraryState {try{const v=JSON.parse(localStorage.getItem(UI_KEY)||'null');return {favorites:Array.isArray(v?.favorites)?v.favorites.filter((id:unknown)=>typeof id==='string'&&(PRACTICE_CARDS.some(p=>p.id===id)||/^authored:(?:living-substrate\.)?[a-z][a-z0-9-]{1,75}$/.test(id))):['box','journey-foundation'],last:typeof v?.last==='string'?v.last:undefined};}catch{return {favorites:['box','journey-foundation']};}}
 export function saveLibrary(value:LibraryState){localStorage.setItem(UI_KEY,JSON.stringify(value));}

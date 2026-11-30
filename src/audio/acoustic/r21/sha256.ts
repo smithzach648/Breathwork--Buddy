@@ -12,8 +12,18 @@ const constants = [
 ];
 const rotate = (word: number, bits: number) => (word >>> bits) | (word << (32 - bits));
 
+export const narrationManifestByteLimit = 512 * 1024;
+
 export function sha256Ascii(text: string): string {
-    if (text.length > 262144) throw new RangeError('Sealed payload is too large.');
+    return digestAscii(text, 256 * 1024);
+}
+
+export function sha256NarrationManifest(text: string): string {
+    return digestAscii(text, narrationManifestByteLimit);
+}
+
+function digestAscii(text: string, byteLimit: number): string {
+    if (text.length > byteLimit) throw new RangeError('Sealed payload is too large.');
     const padded = new DataView(new ArrayBuffer(Math.ceil((text.length + 9) / 64) * 64));
     for (let i = 0; i < text.length; ++i) {
         const byte = text.charCodeAt(i);

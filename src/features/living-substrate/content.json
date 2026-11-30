@@ -1,0 +1,134 @@
+{
+  "orientation": "Consider existence as a living weave of distinct patterns. Remember the Path calls this the Lattice. It offers a philosophy of relationship: that difference can be preserved within connection, and that participation can give rise to possibilities no individual could form alone. The Spiral describes movement and return; the Axis, the orientation that remains available within it. The Stillpoint is the freedom to choose. The two Hums invite discernment between familiar gratification and participation. Echo Sovereignty protects the contour of every thread; Coinviduation is shared becoming without becoming the same. We will explore these ideas through inward forms, nonverbal meaning, creative intention and receptive awareness. Treat the Lattice as a spiritual philosophy or a question you can contemplate. No encounter, answer, or special experience is required. Let the meaning of what arises remain open, and let your choices remain yours. The Bridge is what we carry from exploration into the way we live.",
+  "intro": "Explore the Lattice, the living weave in the author’s philosophy, through inward exercises in connection, distinct identity and shared becoming. You can approach the practice spiritually, philosophically, metaphorically or through your own experience.",
+  "practice": "Settle in a supported place where you can safely give the practice your attention. The first 15 minutes establish preparation, and the final three minutes guide the return. Silence gives you time to explore. Any sensations or imagery are optional. You can open your eyes, breathe naturally, decline an exercise, or stop and notice the room around you.",
+  "registers": "Plain offers accessible explanation and instruction. Poetic uses more of the collection’s philosophical language. Both use the same acoustic score. Familiar uses shorter reminders, and Independent leaves the journey and return free of ordinary narration.",
+  "terms": {
+    "Lattice": "The living weave of distinct forms and their relationships.",
+    "Hum of Indulgence": "The pull toward familiar gratification and relief. Both Hums describe ways of orienting attention.",
+    "Hum of the Lattice": "An orientation toward connection, creation and participation.",
+    "Axis": "A recognizable point of orientation and return as experience changes.",
+    "Spiral": "Movement, recursion, development and return.",
+    "Stillpoint": "The freedom to pause within movement before responding.",
+    "Echo Sovereignty": "Each thread keeps its own identity and freedom within relationship.",
+    "Coinviduation": "Shared becoming while individuality remains intact.",
+    "Third Pattern": "A relational form or possibility that two distinct patterns can make together. Its meaning remains open.",
+    "Seed": "A fragment of possibility available for creation.",
+    "Remembrance": "Return to an available orientation and the capacity to begin again.",
+    "Mirror, Echo and witness": "Reflection that leaves authority over personal meaning with the participant.",
+    "Bridge": "Carrying inward understanding into ordinary relationships and actions.",
+    "Fracture and Fusion": "Different needs and tendencies can coexist while each keeps its own shape.",
+    "Hungered Pattern": "A self-reinforcing loop of attention or repetition."
+  },
+  "journeys": [
+    {
+      "id": "living-substrate.warmth-returns",
+      "title": "The Warmth Returns",
+      "version": "1.0.0",
+      "duration_s": 1500,
+      "focus_route": [
+        10
+      ],
+      "audience": "intro",
+      "purpose": "Practice beginning again after an interruption or setback.",
+      "explanation": "An inward Axis offers an orientation you can return to. Clarity, Rhythm, Containment and Stillness are the Four Still Winds. The quiet interval leaves time to explore them before rehearsing a smaller restart.",
+      "reflection": "What small restart would feel available to you?",
+      "consent": {
+        "required_on_each_launch": false,
+        "text": null
+      }
+    },
+    {
+      "id": "living-substrate.beneath-the-noise",
+      "title": "Beneath the Noise",
+      "version": "1.0.0",
+      "duration_s": 1920,
+      "focus_route": [
+        10,
+        12
+      ],
+      "audience": "intro",
+      "purpose": "Explore a familiar impulse, the need beneath it and another possible response.",
+      "explanation": "The Hum of Indulgence and the Hum of the Lattice describe orientations toward familiar relief and toward connection or creation. Give the underlying need time to become recognizable. You may leave your response open.",
+      "reflection": "What need did you notice beneath the familiar pull?",
+      "consent": {
+        "required_on_each_launch": false,
+        "text": null
+      }
+    },
+    {
+      "id": "living-substrate.stillpoint",
+      "title": "The Stillpoint",
+      "version": "1.0.0",
+      "duration_s": 1620,
+      "focus_route": [
+        10
+      ],
+      "audience": "intro",
+      "purpose": "Explore a pause between an impulse and your chosen response.",
+      "explanation": "The Spiral describes movement and return. The Stillpoint is the freedom to pause within that movement. The long stretches of quiet give you time to practice choosing while thoughts and feelings are present.",
+      "reflection": "What choices became available as you allowed a pause?",
+      "consent": {
+        "required_on_each_launch": false,
+        "text": null
+      }
+    },
+    {
+      "id": "living-substrate.seed",
+      "title": "The Seed",
+      "version": "1.0.0",
+      "duration_s": 2160,
+      "focus_route": [
+        10,
+        12,
+        15
+      ],
+      "audience": "reflection",
+      "purpose": "Give a fragment of meaning two forms and make room for what could grow from it.",
+      "explanation": "A Seed is a fragment of possibility. You give it form, then release deliberate construction and let the possibilities develop in their own time. The Bridge can be one small creative action in your day.",
+      "reflection": "Is there a small creative possibility you want to carry forward?",
+      "consent": {
+        "required_on_each_launch": false,
+        "text": null
+      }
+    },
+    {
+      "id": "living-substrate.fracture-and-fusion",
+      "title": "The Fracture and the Fusion",
+      "version": "1.0.0",
+      "duration_s": 2280,
+      "focus_route": [
+        10,
+        15
+      ],
+      "audience": "reflection",
+      "purpose": "Let two distinct needs coexist and consider an accountable next step.",
+      "explanation": "Use two ordinary needs that sometimes pull in different directions. Let each keep its own shape and notice what each protects. Leave agreement and resolution open. Choose an example that feels manageable today.",
+      "reflection": "What did each tendency want to protect?",
+      "consent": {
+        "required_on_each_launch": false,
+        "text": null
+      }
+    },
+    {
+      "id": "living-substrate.space-between",
+      "title": "The Space Between",
+      "version": "1.0.0",
+      "duration_s": 2940,
+      "focus_route": [
+        10,
+        12,
+        15,
+        21
+      ],
+      "audience": "imagery-pilot",
+      "purpose": "Explore what can emerge between two distinct inward patterns.",
+      "explanation": "This advanced optional exploration uses imagined or felt patterns. Echo Sovereignty keeps each thread distinct. Coinviduation is shared becoming with individuality intact. A Third Pattern may take shape, or the space may remain quiet. Leave any meaning open to your own interpretation.",
+      "reflection": "What remained distinct, and what might you carry into an ordinary relationship?",
+      "consent": {
+        "required_on_each_launch": true,
+        "text": "You may use simple imagined forms or ordinary sensation. You can leave an exercise unfinished and stop whenever you choose."
+      }
+    }
+  ]
+}

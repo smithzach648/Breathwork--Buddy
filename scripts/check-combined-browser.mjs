@@ -1,20 +1,31 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { checkLivingNative } from './check-living-native.mjs';
+import { checkCollectionStarts } from './check-collections-browser.mjs';
 import { readFile, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createCheckedRenderer, verifyLaunch } from '../src/audio/acoustic/r21/vendor/runtime/checked_renderer.mjs';
 import { createRenderer } from '../src/audio/acoustic/r21/vendor/engine/r2/validation/r2_core.mjs';
+import { checkRevisedStarts } from './check-revised-browser.mjs';
+import { checkRevisedNative } from './check-revised-native.mjs';
+import { checkIndependentLifecycle } from './check-independent-lifecycle.mjs';
 
 async function captureCombined({ loader, id, rate, mode, options, levels, checkpoint, stopAt, control, fault, timed, seconds,
-    playbackProfile, preRoll = Boolean(playbackProfile), controlAfter = 0, measureOnly = false, profileKernel = false }) {
+    playbackProfile, preRoll = Boolean(playbackProfile), controlAfter = 0, measureOnly = false, profileKernel = false, independent, connectOnReady = false, independentVoiceFixture, startupTopology, installFollowupControl, realElder = false, auditLevelsAt = [], revised, revisedFixture, sessionStart, introductionCheckpoint, masterLevel = 1, omitAsset, strikeFixture, actualStrikes }) {
     const context = new AudioContext({ sampleRate: rate });
     const { loadAuthoredAssets, loadSealedAsset } = await import(new URL(loader, location.href));
-    const { compileAuthored, authoredWorkletUrl, preloadAuthoredMix } = await loadAuthoredAssets();
-    const { launch, scoreText } = compileAuthored(id, rate, options, levels.bed, 1);
+    const { compileAuthored, authoredWorkletUrl, preloadAuthoredMix, bindIndependent, independentDefaults,
+        independentBase, independentMix, bindRevised } = await loadAuthoredAssets();
+    const choices = independent ? { ...independentDefaults(options.breath, id.startsWith('living-substrate.') ? 'living-substrate' : 'focus-practice'), ...independent } : undefined;
+    const { launch, scoreText } = compileAuthored(id, rate, choices ? independentBase(choices) : options, levels.bed, masterLevel);
     const program = await loadSealedAsset(id, rate);
-    const score = JSON.parse(scoreText);
-    const selection = { mode, levels, notes: true, chimes: true, preparation: { tuning: 'quiet', space: 'room' },
+    const sealedScore = JSON.parse(scoreText);
+    const projected = choices ? await bindIndependent(launch, sealedScore, choices) : undefined;
+    const revisedBound = revised ? await bindRevised(launch,projected.score,projected.descriptor,revised) : undefined;
+    const score = revisedBound?.score ?? projected?.score ?? sealedScore;
+    const selection = choices ? independentMix(choices, levels) : { mode, levels, notes: true, chimes: true, preparation: { tuning: 'quiet', space: 'room' },
         ...(playbackProfile ? { playbackProfile } : {}) };
     let node, oscillatorClock, workerUrl;
     const originalFetch = globalThis.fetch;
@@ -22,8 +33,27 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
         if (fault) globalThis.fetch = (url, init) => String(url).includes(fault.url) ?
             (fault.stall ? new Promise(() => {}) : Promise.resolve(new Response('broken optional asset', { status: fault.status ?? 200 }))) :
             originalFetch(url, init);
-        const { mix, missing } = await preloadAuthoredMix(context, score, selection);
+        const preloadBegan = performance.now();
+        const { mix, missing, loadedElder } = await preloadAuthoredMix(context, score, selection, undefined,
+            realElder ? { launch, independent: projected.descriptor, ...(revisedBound ? { revised: revisedBound } : {}) } : undefined,
+            revisedBound?.retained);
+        const preloadMs = performance.now() - preloadBegan;
         globalThis.fetch = originalFetch;
+        if (omitAsset) {
+            mix.assets=mix.assets.filter(asset=>asset.id!==omitAsset);
+            missing.push(omitAsset);
+        }
+        if (strikeFixture) {
+            // Diagnostic pulse only. It checks delivery and cancellation without substituting an audition sample.
+            for (const key of [...missing].filter(id=>id.startsWith('felt.melodic.'))) {
+                const frames = Math.round(rate * (key.endsWith('.onset') ? .7 : .581)), audible = frames;
+                const peak = key.endsWith('.onset') ? .015 : .0075;
+                const samples = Float32Array.from({ length:frames }, (_, i) => i >= audible - 1 ? 0 :
+                    peak * Math.sin(Math.PI * i / (audible - 1)) ** 2 * Math.sin(Math.PI * i / 16));
+                mix.assets.push({ id:key, left:samples });
+                missing.splice(missing.indexOf(key), 1);
+            }
+        }
         const loaded = mix.assets.map(asset => ({
             id: asset.id, frames: asset.left.length, channels: asset.right ? 2 : 1,
         }));
@@ -33,7 +63,12 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
             const body = await context.decodeAudioData(await asset.arrayBuffer());
             speechReference = body.getChannelData(0);
         }
-        const decodedBytes = loaded.reduce((total, asset) => total + asset.frames * asset.channels * 4, 0);
+        const decodedBytes = loaded.reduce((total, asset) => total + asset.frames * asset.channels * 4, 0) +
+            (mix.elder?.assets.reduce((sum, asset) => sum + asset.left.byteLength, 0) ?? 0);
+        const edition = mix.elder && JSON.parse(mix.elder.manifest);
+        const elderAssets = mix.elder?.assets.map(clip => ({ key: clip.recordingKey, reservation: clip.reservationId,
+            frames:clip.left.length, firstNonzero:clip.left.findIndex(x => x!==0),
+            speech: edition.assets[clip.recordingKey].native[rate].speechIntervals })) ?? [];
         const inspect = seconds < 30 && !measureOnly;
         const firstOffsets = {};
         for (const asset of mix.assets) firstOffsets[asset.id] = asset.left.findIndex(value => value !== 0);
@@ -59,7 +94,18 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
         await context.resume();
         node = new AudioWorkletNode(context, 'breathward-authored-r21-v1', { numberOfInputs: 0, outputChannelCount: [2] });
         const master = context.createGain();
-        node.connect(master).connect(context.destination);
+        master.gain.value = masterLevel;
+        const bed = startupTopology === 'ready-bed' || startupTopology === 'ready-app-graph' ? context.createGain() : undefined;
+        const legacy = startupTopology === 'ready-app-graph' ? context.createGain() : undefined;
+        const fallback = legacy ? context.createGain() : undefined;
+        if (legacy) {
+            context.createGain().connect(legacy);
+            context.createGain().connect(legacy);
+            legacy.connect(master);
+            master.connect(fallback);
+            fallback.connect(context.destination);
+        } else master.connect(context.destination);
+        if (!connectOnReady) node.connect(master);
         const notices = [];
         const traces = [];
         let terminal, commanded = false, complete;
@@ -75,15 +121,31 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
                 if (data.type === 'state') {
                     notices.push([data.status, data.position.frame]);
                     if (data.status === 'ready') {
+                        if (legacy) {
+                            legacy.gain.value = 0;
+                            master.disconnect(fallback);
+                            master.connect(context.destination);
+                        }
+                        if (connectOnReady) node.connect(bed ?? master);
+                        bed?.connect(master);
                         // Let Chromium pull the connected silent graph before starting a measured transport.
                         if (preRoll) startTimer = setTimeout(() => node.port.postMessage({ type: 'start' }), 175);
                         else node.port.postMessage({ type: 'start' });
                     }
                 }
                 if (data.type === 'progress' && !commanded && control &&
-                    data.position.frame >= (checkpoint?.frame ?? 0) + controlAfter * rate) {
+                    data.position.frame >= (sessionStart ?? checkpoint?.frame ?? 0) + controlAfter * rate) {
                     commanded = true;
-                    node.port.postMessage(control === 'muteVoice' ? { type: 'levels', levels: { ...levels, voice: 0 } } : { type: control });
+                    node.port.postMessage(control === 'muteVoice' || control === 'muteSignal' ?
+                        { type: 'levels', levels: { ...levels, [control === 'muteVoice' ? 'voice' : 'signal']: 0 } } : { type: control });
+                }
+                if (data.type === 'progress' && installFollowupControl) {
+                    const next = installFollowupControl.find(step => !step.sent &&
+                        data.position.frame >= step.frame);
+                    if (next) {
+                        next.sent = data.position.frame;
+                        node.port.postMessage(next.command);
+                    }
                 }
                 if (data.type === 'progress' && !inspect) globalThis.combinedMeasure =
                     { rate, frame: data.position.frame, stage: data.position.stage.role };
@@ -97,11 +159,13 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
                     resolve(data);
                 }
             };
-            node.port.postMessage({ type: 'prepare', launch, scoreText, program, mix,
+            node.port.postMessage({ type: 'prepare', launch, scoreText, program, mix, ...(projected ? { independent: projected.descriptor } : {}),
+                ...(revisedBound ? {revised:revisedBound.descriptor} : {}),
                 capture: { checkpoint, length: inspect || measureOnly ? Math.ceil(seconds * rate) : 1,
                     buses: inspect, audit: !inspect && !measureOnly, timingClock: clock, timingOnly: measureOnly,
-                    profileKernel, stopFrame: stopAt, auditionFromCheckpoint: Boolean(playbackProfile && checkpoint) } },
-            mix.assets.flatMap(asset => asset.right ? [asset.left.buffer, asset.right.buffer] : [asset.left.buffer]));
+                    profileKernel, independentVoiceFixture,revisedFixture,sessionStart,introductionCheckpoint, stopFrame: stopAt, auditionFromCheckpoint: Boolean(playbackProfile && checkpoint) } },
+            [...mix.assets.flatMap(asset => asset.right ? [asset.left.buffer, asset.right.buffer] : [asset.left.buffer]),
+                ...(mix.elder?.assets.map(asset => asset.left.buffer) ?? [])]);
         });
         oscillatorClock?.terminate();
         oscillatorClock = undefined;
@@ -115,10 +179,16 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
             };
         };
         const timing = timed ? describe(timings) : undefined;
+        if (timing && revised && revised.arrival!=='skip' && counters.startFrame<120*rate && counters.startFrame+counters.processed>=122*rate) {
+            const first=Math.ceil((120*rate-counters.startFrame)/counters.quantum);
+            const last=Math.floor((122*rate-counters.startFrame)/counters.quantum);
+            timing.handoff=describe(timings.subarray(first,last));
+        }
         const breakdown = kernelTimings ? { kernel: describe(kernelTimings),
             other: describe(timings.map((whole, i) => whole - kernelTimings[i])) } : undefined;
-        const result = { ...counters, loaded, missing, decodedBytes, firstOffsets, timing, breakdown, elapsedSeconds: (complete - begin) / 1000,
-            terminal: [terminal.outcome, terminal.position.frame], notices, traces };
+        const result = { ...counters, loaded, missing, loadedElder, elderAssets, decodedBytes, preloadMs, firstOffsets, timing, breakdown, elapsedSeconds: (complete - begin) / 1000,
+            plannedFrames:score.frames,revised:revisedBound?.descriptor,
+            terminal: [terminal.outcome, terminal.position.frame], usedAssets: terminal.usedAssets, notices, traces, controls: installFollowupControl };
         if (!inspect) return result;
         const encode = samples => {
             const bytes = new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength);
@@ -145,11 +215,43 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
         }
         const [voiceL, voiceR, noteL, noteR, signalL, signalR, bedL, bedR, bedGain] = buses;
         let minimumBedGain = 1, stereoError = 0, sumError = 0, signalStereo = 0, firstDucked = -1, lastDucked = -1;
+        const noteRuns = [];
+        let noteStart = -1, notePeak = 0, noteVoiceOverlap = 0, noteDuckedFrames = 0;
+        const noteWindows = actualStrikes ? traces.filter(t => t.type === 'cue' && t.bus === 'note' && t.disposition === 'eligible')
+            .map(t => ({ id:t.id, start:t.frame, end:t.expires, first:-1, last:-1, peak:0, notePower:0, bedPower:0 })) : [];
+        let noteWindowIndex = 0, strayNotes = 0;
         const state = Object.fromEntries(notices);
         const fadeLength = terminal.position.frame - state.stopping;
         const interleaved = new Float32Array(output[0].length * 2);
         for (let i = 0; i < output[0].length; i++) {
             const frame = i + data.startFrame;
+            if (strikeFixture) {
+                if (noteL[i] || noteR[i]) {
+                    if (noteStart < 0) noteStart = frame;
+                    notePeak = Math.max(notePeak, Math.abs(noteL[i]));
+                    if (voiceL[i] || voiceR[i]) noteVoiceOverlap++;
+                    if (bedGain[i] < levels.bed - 1e-7) noteDuckedFrames++;
+                } else if (noteStart >= 0) {
+                    noteRuns.push({ start:noteStart,end:frame,peak:notePeak });
+                    noteStart = -1;
+                    notePeak = 0;
+                }
+            }
+            if (actualStrikes) {
+                while (noteWindows[noteWindowIndex]?.end <= frame) noteWindowIndex++;
+                const window = noteWindows[noteWindowIndex];
+                if (window && window.start <= frame) {
+                    window.bedPower += (bedL[i] ** 2 + bedR[i] ** 2) / 2;
+                    window.notePower += noteL[i] ** 2;
+                    if (noteL[i] || noteR[i]) {
+                        if (window.first < 0) window.first = frame;
+                        window.last = frame;
+                        window.peak = Math.max(window.peak, Math.abs(noteL[i]));
+                    }
+                } else if (noteL[i] || noteR[i]) strayNotes++;
+                if ((noteL[i] || noteR[i]) && (voiceL[i] || voiceR[i])) noteVoiceOverlap++;
+                if ((noteL[i] || noteR[i]) && bedGain[i] < levels.bed - 1e-7) noteDuckedFrames++;
+            }
             minimumBedGain = Math.min(minimumBedGain, bedGain[i]);
             if (bedGain[i] < levels.bed - 1e-7) {
                 if (firstDucked < 0) firstDucked = frame;
@@ -167,6 +269,26 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
             interleaved[i * 2] = output[0][i];
             interleaved[i * 2 + 1] = output[1][i];
         }
+        const levelAudit = auditLevelsAt.map(frame => [frame, bedGain[frame - data.startFrame]]);
+        const entryEdges = voiceL.some(Boolean) && realElder ? (() => {
+            const active = elderAssets.find(a => score.reservations.some(slot => slot.id === a.reservation &&
+                slot.start_frame + a.firstNonzero === first[0]));
+            if (!active) return undefined;
+            const onset = score.reservations.find(slot => slot.id === active.reservation).start_frame + active.speech[0][0] - data.startFrame;
+            const windows = Object.fromEntries([.1,.4].map(window => {
+                const n = Math.round(window * rate);
+                if (onset < n || onset+n > output[0].length) return [window,null];
+                const rms = (left,right,from,to) => {
+                    let sum=0;
+                    for(let i=from; i<to; i++) sum+=(left[i]**2+right[i]**2)/2;
+                    return 10*Math.log10(sum/(to-from));
+                };
+                const voiceDbfs = rms(voiceL, voiceR,onset,onset+n), bedDbfs = rms(bedL,bedR,onset,onset+n);
+                return [window,{ preDbfs:rms(...output,onset-n,onset), postDbfs:rms(...output,onset,onset+n),
+                    voiceDbfs, bedDbfs, voiceToBedDb: voiceDbfs - bedDbfs }];
+            }));
+            return { onsetSeconds: onset/rate, ...windows };
+        })() : undefined;
         let speechAudit;
         if (speechReference) {
             let peak = 0, error = 0, boundaryChange = 0;
@@ -207,7 +329,10 @@ async function captureCombined({ loader, id, rate, mode, options, levels, checkp
                 beforeRmsDbfs: rms(output[0], output[1], firstSpeechIndex - window, window),
                 firstSpeechRmsDbfs: rms(output[0], output[1], firstSpeechIndex, window) };
         }
-        return { ...result, peaks, first, last, nonfinite, minimumBedGain, firstDucked, lastDucked, stereoError, signalStereo, sumError, speechAudit,
+        return { ...result, peaks, first, last, nonfinite, minimumBedGain, firstDucked, lastDucked, stereoError, signalStereo, sumError, speechAudit, entryEdges, levelAudit,
+            ...(strikeFixture ? { noteRuns, noteVoiceOverlap, noteDuckedFrames } : {}),
+            ...(actualStrikes ? { noteWindows:noteWindows.map(({notePower,bedPower,...item})=>({...item,
+                noteToBedRmsDb: 10*Math.log10(Math.max(notePower,1e-18)/Math.max(bedPower,1e-18))})), strayNotes, noteVoiceOverlap, noteDuckedFrames } : {}),
             final: [output[0].at(-1), output[1].at(-1)], pcm: encode(interleaved),
             raw: raw.map(encode) };
     } finally {
@@ -250,7 +375,7 @@ function trackMixResources() {
     };
 }
 
-function auditAppStartup(rate) {
+function auditAppStartup(rate, markers) {
     const Audio = globalThis.AudioContext, Worklet = globalThis.AudioWorkletNode;
     globalThis.startupCaptures = [];
     globalThis.AudioContext = class extends Audio {
@@ -262,19 +387,20 @@ function auditAppStartup(rate) {
             if (name !== 'breathward-authored-r21-v1') return;
             const port = this.port, post = port.postMessage.bind(port), close = port.close.bind(port);
             port.postMessage = (message, transfer) => post(message.type === 'prepare' ?
-                { ...message, capture: { length: 1, timingOnly: true } } : message, transfer);
+                { ...message, capture: { length: 1, timingOnly: !markers, audit: markers } } : message, transfer);
             // Keep the QA capture port alive through the app's synchronous terminal cleanup.
-            let closed = false, captured = false;
+            let closed = false, captured = false, usedAssets;
             port.close = () => {
                 closed = true;
                 if (captured) close();
                 else setTimeout(close, 1000);
             };
             port.addEventListener('message', ({ data }) => {
+                if (data.type === 'terminal') usedAssets = data.usedAssets;
                 if (data.type !== 'capture') return;
                 captured = true;
-                const { rate, startFrame, processed, gaps, firstGap, quantum } = data;
-                globalThis.startupCaptures.push({ rate, startFrame, processed, gaps, firstGap, quantum });
+                const { rate, startFrame, processed, gaps, firstGap, quantum, audit } = data;
+                globalThis.startupCaptures.push({ rate, startFrame, processed, gaps, firstGap, quantum, firstMarker: audit?.markers?.[0], usedAssets });
                 if (closed) close();
             });
         }
@@ -283,15 +409,32 @@ function auditAppStartup(rate) {
 
 export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, evaluate, call, navigate, eventually,
     result, sustained, complete, timingOnly, appOnly, narrate }) {
-    const loader = 'assets/' + (await readdir(join(scratch, 'qa/assets'))).find(file => /^_virtual_r21-preview-assets-.*\.js$/.test(file));
+    const loader = 'assets/' + (await readdir(join(process.env.BBW_BROWSER_QA_DIR??join(scratch,'qa'),'assets'))).find(file => /^_virtual_r21-preview-assets-.*\.js$/.test(file));
     const registry = join(root, 'src/audio/acoustic/r21/registry');
-    const id = complete ? 'living-substrate.warmth-returns' : 'settle-into-support';
+    const independentRun = process.env.BBW_PHASE_MARKERS === '1';
+    if (appOnly && process.env.BBW_REVISED_STARTUP === '1') {
+        await checkRevisedStarts({qa,cdp,evaluate,eventually,result,auditAppStartup});
+        return;
+    }
+    if (appOnly && process.env.BBW_COLLECTION_STARTUP === '1') {
+        await checkCollectionStarts({cdp,evaluate,eventually,qa,result,auditAppStartup});
+        return;
+    }
+    if (appOnly && independentRun && process.env.BBW_INDEPENDENT_LIFECYCLE === '1') {
+        await checkIndependentLifecycle({ cdp, evaluate, call, navigate, eventually, preview, result });
+        return;
+    }
+    const elderRun = process.env.BBW_REAL_ELDER === '1';
+    const id = complete && process.env.BBW_FULL_ELDER_JOURNEY ||
+        (complete && !elderRun ? 'living-substrate.warmth-returns' : 'settle-into-support');
+    const fullLiving = complete && elderRun && id.startsWith('living-substrate.');
     const { programs } = await read(join(registry, 'programs.json'));
     const reference = await read(join(root, 'src/test/fixtures/phase-5b-r21-reference.json'));
     const windows = await read(join(scratch, '../phase-5c/generated/native-reference.json'));
     const levels = { bed: 1, voice: 1, note: 1, signal: 1 };
     const options = { breath: '5-5', guidance: 'guided', intent: 'neutral', chime: true, note: true,
-        ...(complete ? { register: 'plain' } : {}) };
+        ...(id.startsWith('living-substrate.') ? { register: fullLiving ? 'poetic' : 'plain' } : {}),
+        ...(independentRun && process.env.BBW_MARKER_BREATH ? { breath: process.env.BBW_MARKER_BREATH } : {}) };
     const ffmpeg = process.env.BBW_FFMPEG ?? join(scratch, '../phase-5a/tooling/ffmpeg-9.1-essentials_build/bin/ffmpeg.exe');
     result.combined = [];
     let auditionTimingFailed = false;
@@ -316,12 +459,20 @@ export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, ev
             result.combined.push(row);
             if (!pcm) console.log(JSON.stringify({ ...row, traces: undefined }));
             assert.equal(response.rate, rate);
+            if (response.gaps && pcm) {
+                const rejected = join(scratch, `rejected-${name}-${rate}`);
+                await writeFile(rejected + '-output.f32le', Buffer.from(pcm, 'base64'));
+                await Promise.all(raw.map((ear,i)=>writeFile(rejected + `-raw-${i}.f32le`, Buffer.from(ear,'base64'))));
+            }
             assert.equal(response.gaps, 0);
             assert.equal(response.processed, response.terminal[1] - response.startFrame);
             if (pcm) {
                 assert.equal(response.frames, response.processed);
                 assert.equal(response.nonfinite, 0);
-                assert(response.stereoError < 3e-7);
+                const arrivalOffset = config.revised?.arrival === 'skip' ? 0 : 120;
+                const unmodifiedBed = config.revised?.ecbPresentation ? response.startFrame >= rate * (arrivalOffset + 16) :
+                    !config.revised || config.revised.arrival === 'skip' || response.startFrame >= rate * 122;
+                if (unmodifiedBed) assert(response.stereoError < 3e-7);
                 assert(response.sumError < 3e-7, `Common gain error: ${response.sumError}`);
                 assert.deepEqual(response.final, [0, 0]);
                 const file = join(scratch, `combined-${name}-${rate}.f32le`);
@@ -336,20 +487,341 @@ export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, ev
                 const integrated = /Integrated loudness:\s*I:\s*(-?\d+(?:\.\d+)?) LUFS/.exec(ebur.stderr);
                 if (integrated) row.integratedLufs = Number(integrated[1]);
                 const loudness = [...ebur.stderr.matchAll(/t:\s*(\d+(?:\.\d+)?)\s+TARGET:.*?S:\s*(-?\d+(?:\.\d+)?)\s+I:/g)];
-                if (row.speechAudit) {
+                if (row.speechAudit || row.entryEdges) {
                     const at = seconds => Number(loudness.find(([_, t]) => Math.abs(Number(t) - seconds) < .015)?.[2]);
-                    row.precedingShortTermLufs = at(4.19998);
-                    row.entryShortTermLufs = at(7.19998);
+                    const onset = row.entryEdges?.onsetSeconds ?? 4.19998;
+                    row.precedingShortTermLufs = at(Math.round(onset*10)/10);
+                    row.entryShortTermLufs = at(Math.round(onset*10)/10+3);
                 }
                 const [left, right] = raw.map(bytes => Buffer.from(bytes, 'base64'));
+                row.rawSha256 = createHash('sha256').update(left).update(right).digest('hex');
                 const expected = [new Float32Array(left.length / 4), new Float32Array(right.length / 4)];
-                createRenderer(JSON.parse(programFor(config.id ?? id).program_json), 'integrated', config.checkpoint)(...expected);
+                const rawProgram=JSON.parse(programFor(config.id ?? id).program_json);
+                const introPrefix=config.revised && config.revised.arrival!=='skip' ? Math.min(expected[0].length,Math.max(0,rate*120-response.startFrame)) : 0;
+                if (introPrefix) createRenderer(rawProgram,'integrated',config.introductionCheckpoint)(...expected.map(ch=>ch.subarray(0,introPrefix)));
+                if (introPrefix<expected[0].length) createRenderer(rawProgram,'integrated',config.checkpoint)(...expected.map(ch=>ch.subarray(introPrefix)));
                 row.rawError = Math.max(...[left, right].map((ear, ch) =>
                     expected[ch].reduce((error, value, i) => Math.max(error, Math.abs(value - ear.readFloatLE(i * 4))), 0)));
                 assert(row.rawError <= 3e-7);
             }
             if (pcm) console.log(JSON.stringify({ ...row, traces: undefined }));
             return row;
+        }
+        if (process.env.BBW_REVISED_RUN) {
+            await checkRevisedNative({ scratch, run, programFor, rate, options, result });
+            continue;
+        }
+        if (elderRun && narrate && process.env.BBW_LIVING_CAPTURE) {
+            await checkLivingNative({scratch,run,programFor,rate,options,result});
+            continue;
+        }
+        if (elderRun && narrate) {
+            const opts = { ...options, breath: 'natural' };
+            const prep = { prepSignals: true, prepGuidance: 'guided', journeyGuidance: 'guided', affirmationMode: 'collection' };
+            if (process.env.BBW_ELDER_PRACTICE_CONTROLS === '1') {
+                const id='settle-into-support', sealed=programFor(id);
+                const renderer=createCheckedRenderer(await verifyLaunch(sealed),'integrated');
+                const l = new Float32Array(4096), r = l.slice(), start=Math.round(125.75*rate);
+                for(let frame=0;frame<start;){
+                    const n=Math.min(start-frame,l.length);
+                    renderer(l.subarray(0,n),r.subarray(0,n));frame+=n;
+                }
+                const checkpoint=renderer.checkpoint(sealed.program_sha256);
+                const base={id, checkpoint, preRoll:true, options:{...opts,breath:'5-5'}, realElder:true,
+                    independent:{...prep,softFelt:true,journeyGuidance:'off',affirmationMode:'silent'},
+                    installFollowupControl:[{frame:Math.round(127.6*rate),command:{type:'natural'}}]};
+                const row = await run('elder-natural-during-paced-instruction',{...base,seconds:13,stopAt:134*rate});
+                const cancel = row.traces.find(x=>x.type==='cancel-bus' && x.reason==='natural');
+                const voice = row.elderAssets.find(a=>a.reservation==='technique-intro');
+                assert(voice && row.first[0]===126*rate+voice.firstNonzero && row.first[0]<cancel.frame);
+                assert(row.last[0]>=cancel.frame && row.last[0]<cancel.frame+Math.round(.025*rate));
+                const follow = await run('elder-natural-keeps-unrelated-guidance',{...base,seconds:40,stopAt:156*rate,
+                    installFollowupControl:[{frame:Math.round(127.6*rate),command:{type:'natural'}}]});
+                const body=follow.elderAssets.find(a=>a.reservation==='body-cue-1');
+                assert(follow.usedAssets.includes(voice.key) && follow.usedAssets.includes(body.key));
+                assert(!follow.usedAssets.some(key=>key.startsWith('felt.')));
+                assert(follow.traces.some(x=>x.bus==='note' && x.disposition==='cancelled'));
+                continue;
+            }
+            if (process.env.BBW_ELDER_LATE === '1') {
+                const id = 'maps-and-margins', manifest = await read(join(scratch,'preview-pack','manifest.json'));
+                const sealed = programFor(id), checked = await verifyLaunch(sealed);
+                const edges = reference[rate].cases;
+                const timing = process.env.BBW_ELDER_LATE_TIMING === '1';
+                const checkpoint = (sec, label) => {
+                    const prior = edges.find(x => x.label===label).checkpoint;
+                    const renderer = createCheckedRenderer(checked,'integrated',prior);
+                    const a=new Float32Array(4096), b=a.slice(), limit=Math.round(sec*rate);
+                    for(let frame=prior.frame;frame<limit;) {
+                        const n=Math.min(limit-frame,a.length);
+                        renderer(a.subarray(0,n),b.subarray(0,n));frame+=n;
+                    }
+                    return renderer.checkpoint(sealed.program_sha256);
+                };
+                const cases = [
+                    ['affirmation',732,'affirmation-guide',checkpoint(730.7,'protected exit'),9],
+                    ['focus-21',2559,'r3.maps-and-margins.427',checkpoint(2557.7,'directed 15 to 21 transition'),9],
+                    ['return',3061,'r3.return.orient',edges.find(x=>x.label==='late Focus 21 dwell').checkpoint,9],
+                ];
+                for (const [name,onset,reservation,checkpoint,until] of cases) {
+                    const key=manifest.bindings[id+'|*|'+(name==='affirmation'?'collection':'guided')+'|'+reservation].recordingKey;
+                    const native=manifest.assets[key].native[rate];
+                    const checkAt=name==='affirmation'?[onset*rate+Math.round((native.speechIntervals[0][1]+native.speechIntervals[1][0])/2)]:[];
+                    for (const [voice,bed] of timing ? [[1,1],[1,1]] : [[.38,.35],[.55,.35]]) {
+                        const row=await run('elder-'+name+'-'+voice+'-'+result.combined.length,{id, checkpoint, preRoll:true, options:opts,
+                            independent:prep, realElder:true, levels:{...levels,voice,bed}, stopAt:(onset+until)*rate, seconds:16,
+                            auditLevelsAt:checkAt, measureOnly:timing, timed:timing, profileKernel:timing});
+                        if(timing) {
+                            if(!withinQuantum(row.timing)){row.timingRejected='Native callback or clock guard';auditionTimingFailed=true;}
+                        } else {
+                            assert.equal(row.first[0],onset*rate+native.firstNonzero);
+                            assert.equal(row.firstDucked,onset*rate+native.audibleStart);
+                            assert(row.usedAssets.includes(key));
+                            assert(row.levelAudit.every(([,value])=>Math.abs(value-bed)<1e-6));
+                        }
+                    }
+                }
+                continue;
+            }
+            const sealed = programFor('settle-into-support');
+            const initial = createCheckedRenderer(await verifyLaunch(sealed), 'integrated').checkpoint(sealed.program_sha256);
+            const base = { checkpoint: initial, preRoll: true, options: opts, independent: prep, realElder: true,
+                stopAt: Math.round(10.5 * rate), seconds: 15 };
+            const orientationKey = 'bbw.elder.authorship.v2.81fe23e8c6ce8859b216';
+            const failures = [];
+            const selectedTests = process.env.BBW_ELDER_CASES?.split(',');
+            for (const [tag, extra] of [
+                ['opening-38', { levels: { ...levels, bed: .35, voice: .38 } }],
+                ['opening-55', { levels: { ...levels, bed: .35, voice: .55 } }],
+                ['opening-full', {}],
+                ['pause-during-voice', { control: 'pause', controlAfter: 8.5 }],
+                ['missing-orientation', { fault: { url: orientationKey + '.flac', status: 404 } }],
+                ['corrupt-orientation', { fault: { url: orientationKey + '.flac' } }],
+                ['stalled-orientation', { fault: { url: orientationKey + '.flac', stall: true } }],
+                ['muted-voice', { levels: { ...levels, voice: 0 } }],
+                ['no-voice-selected', { independent: { prepSignals: true, prepGuidance: 'independent', journeyGuidance: 'off', affirmationMode:'silent' } }],
+            ]) {
+                if (selectedTests && !selectedTests.includes(tag)) continue;
+                try {
+                    const row = await run('elder-' + tag, { ...base, ...extra });
+                    const heard = ['opening-38','opening-55','opening-full','pause-during-voice'].includes(tag);
+                    if (heard) {
+                        const clip = row.elderAssets.find(asset => asset.key === orientationKey);
+                        assert(clip);
+                        assert.equal(row.first[0],6 * rate + clip.firstNonzero);
+                        assert(row.firstDucked > row.first[0] && row.minimumBedGain >= (extra.levels?.bed ?? 1)*10**(-3/20)-1e-6);
+                        assert(row.usedAssets.includes(orientationKey));
+                        if (tag === 'pause-during-voice') assert(row.last[0] < Object.fromEntries(row.notices).paused);
+                    } else {
+                        assert.equal(row.first[0], -1);
+                        assert.equal(row.firstDucked, -1);
+                        assert(!row.usedAssets.includes(orientationKey));
+                        if (extra.fault) assert(row.missing.includes(orientationKey) && row.loadedElder.length >= 7);
+                    }
+                } catch (error) {
+                    failures.push({ tag, error: String(error) });
+                    const latest = result.combined.at(-1);
+                    if (latest?.name === 'elder-' + tag) latest.rejected = String(error);
+                }
+            }
+            if (failures.length) { auditionTimingFailed = true; (result.markerFailures ??= []).push({ rate, failures }); }
+            continue;
+        }
+        if (independentRun && narrate && process.env.BBW_DIRECT_STARTUP_MATRIX === '1') {
+            const minimalAudit = process.env.BBW_DIRECT_STARTUP_AUDIT === '1';
+            const topologies = minimalAudit ? ['ready-direct', 'ready-app-graph'] :
+                ['already-connected', 'ready-direct', 'ready-bed', 'ready-app-graph'];
+            for (const topology of topologies) {
+                for (let attempt = 1; attempt <= 3; attempt++) {
+                    const name = topology + '-' + attempt;
+                    await navigate(qa.url + '?startup=' + name + '-' + rate);
+                    try {
+                        await run(name, { seconds: minimalAudit ? 30 : 5, stopAt: rate / 2, independent: { prepSignals: true },
+                            options: { ...options, breath: 'natural' }, startupTopology: topology, connectOnReady: topology !== 'already-connected' });
+                    } catch (error) {
+                        const row = result.combined.at(-1);
+                        if (row?.name !== name) throw error;
+                        row.rejected = String(error);
+                        auditionTimingFailed = true;
+                    }
+                }
+            }
+            continue;
+        }
+        if (independentRun && narrate && process.env.BBW_MARKER_BOUNDARIES === '1') {
+            async function checkpoints(template, times) {
+                const launch = programFor(template);
+                const renderer = createCheckedRenderer(await verifyLaunch(launch), 'integrated');
+                const left = new Float32Array(4096), right = left.slice();
+                let frame = 0;
+                return times.map(time => {
+                    const target = Math.round(rate * time);
+                    while (frame < target) {
+                        const n = Math.min(left.length, target - frame);
+                        renderer(left.subarray(0, n), right.subarray(0, n));
+                        frame += n;
+                    }
+                    return renderer.checkpoint(launch.program_sha256);
+                });
+            }
+            const [beforeBowl, beforeNote] = await checkpoints('settle-into-support', [119.62, 154.60]);
+            const markers = { id: 'settle-into-support', checkpoint: beforeBowl, preRoll: true,
+                seconds: 10, stopAt: 125 * rate, options: { ...options, breath: 'natural' }, independent: { prepSignals: true } };
+            const paused = await run('pause-before-second-bowl', { ...markers,
+                installFollowupControl: [{ frame: beforeBowl.frame, command: { type: 'pause' } }] });
+            const notices = Object.fromEntries(paused.notices);
+            assert(notices.paused < 120 * rate && notices.paused > 119.8 * rate);
+            assert.equal(notices.resuming, notices.paused);
+            assert.equal(paused.first[4], 120 * rate + paused.firstOffsets['signals.bowl-short.1']);
+            assert(paused.last[4] < 124.5 * rate && paused.last[4] > 124 * rate);
+            assert.deepEqual(paused.usedAssets, ['signals.bowl-short.1']);
+
+            const muted = await run('mute-before-second-bowl-unmute-inside', { ...markers, installFollowupControl: [
+                { frame: beforeBowl.frame, command: { type: 'levels', levels: { ...levels, signal: 0 } } },
+                { frame: 120 * rate + 128, command: { type: 'levels', levels } },
+            ] });
+            assert(muted.controls[0].sent < 120 * rate && muted.controls[1].sent >= 120 * rate);
+            assert.equal(muted.first[4], -1);
+            assert.deepEqual(muted.usedAssets, []);
+
+            const natural = await run('natural-during-active-felt-note', { id: 'settle-into-support',
+                checkpoint: beforeNote, preRoll: true, options: { ...options, breath: '5-5' }, independent: { softFelt: true },
+                seconds: 11, stopAt: Math.floor(160.5 * rate), installFollowupControl: [
+                    { frame: Math.floor(155.04 * rate), command: { type: 'natural' } },
+                ] });
+            const cancel = natural.traces.find(x => x.type === 'cancel-bus' && x.reason === 'natural');
+            assert(cancel && natural.first[2] >= 155 * rate && cancel.frame > natural.first[2] && cancel.frame < 156 * rate);
+            assert(natural.last[2] >= cancel.frame && natural.last[2] < cancel.frame + Math.round(.025 * rate));
+            assert(natural.traces.some(x => x.bus === 'note' && x.frame === 160 * rate && x.disposition === 'cancelled'));
+            assert.deepEqual(natural.usedAssets, ['felt.inhale']);
+
+            const living = 'living-substrate.warmth-returns';
+            const starts = await checkpoints(living, [946.60, 1080.60, 1320.60]);
+            const cases = [
+                [starts[0], 'ls.warmth-returns.10.0', 947, 'guided', 'poetic'],
+                [starts[1], 'ls.warmth-returns.10.134', 1081, 'familiar', 'plain'],
+                [starts[2], 'ls.return', 1321, 'guided', 'plain'],
+            ];
+            for (const [checkpoint, position, onset, guidance, register] of cases) {
+                const config = { id: living, checkpoint, preRoll: true, options: { ...options, breath: 'natural' },
+                    seconds: 7, stopAt: (onset + 2) * rate, independent: { journeyGuidance: guidance, register } };
+                const captured = await run('amendment-' + position, { ...config, independentVoiceFixture: position });
+                assert.equal(captured.first[0], onset * rate + 1);
+                assert.equal(captured.last[0], Math.round((onset + .6) * rate) - 2);
+                assert(captured.firstDucked === captured.first[0] && captured.lastDucked < (onset + 1.25) * rate);
+                assert.deepEqual(captured.usedAssets, ['qa.independent.non-speech']);
+                const quiet = await run('unrecorded-' + position, config);
+                assert.equal(quiet.first[0], -1);
+                assert.equal(quiet.firstDucked, -1);
+                assert.deepEqual(quiet.usedAssets, []);
+            }
+            continue;
+        }
+        if (independentRun && narrate && process.env.BBW_MARKER_SHORT === '1') {
+            const plain = programFor('settle-into-support');
+            const restoredInitialState = process.env.BBW_MARKER_RESTORED_INITIAL === '1';
+            const checkpoint = restoredInitialState ? createCheckedRenderer(await verifyLaunch(plain), 'integrated')
+                .checkpoint(plain.program_sha256) : undefined;
+            const config = { id: 'settle-into-support', options: { ...options, breath: 'natural' }, seconds: 9,
+                stopAt: Math.round(4.75 * rate), independent: { prepSignals: true }, connectOnReady: !checkpoint,
+                ...(checkpoint ? { checkpoint, preRoll: true } : {}) };
+            const failures = [];
+            for (const [tag, extra] of [
+                ['active', {}], ['lower-bed', { levels: { ...levels, bed: .35, voice: .38 } }],
+                ['muted-at-start', { levels: { ...levels, signal: 0 } }],
+                ['muted-during', { control: 'muteSignal', controlAfter: 1 }],
+                ['paused-during', { control: 'pause', controlAfter: 1 }],
+                ['missing', { fault: { url: 'Singing%20Bowl%20Short%20v1.wav', status: 404 } }],
+                ['corrupt', { fault: { url: 'Singing%20Bowl%20Short%20v1.wav' } }],
+                ['stalled', { fault: { url: 'Singing%20Bowl%20Short%20v1.wav', stall: true } }],
+            ]) {
+                try {
+                    const row = await run('phase-bowl-' + tag, { ...config, ...extra });
+                    assert.equal(row.firstDucked, -1);
+                    const audible = ['active', 'lower-bed', 'muted-during', 'paused-during'].includes(tag);
+                    if (audible) {
+                        assert(row.peaks[4] > 0 && row.peaks[4] <= .1150001);
+                        assert.deepEqual(row.usedAssets, ['signals.bowl-short.1']);
+                        if (tag === 'active' || tag === 'lower-bed') {
+                            assert.equal(row.first[4], row.firstOffsets['signals.bowl-short.1']);
+                            assert(row.last[4] < 4.5 * rate && row.last[4] > 4 * rate);
+                        }
+                        if (tag === 'paused-during') assert(row.last[4] < Object.fromEntries(row.notices).paused);
+                        if (tag === 'muted-during') assert(row.last[4] < 1.4 * rate);
+                    } else {
+                        assert.equal(row.peaks[4], 0);
+                        assert.deepEqual(row.usedAssets, []);
+                        if (extra.fault) assert.deepEqual(row.missing, ['signals.bowl-short.1']);
+                    }
+                } catch (error) {
+                    const row = result.combined.at(-1);
+                    if (row?.name === 'phase-bowl-' + tag) row.rejected = String(error);
+                    failures.push({ tag, error: String(error) });
+                }
+            }
+            const voiced = { ...config, seconds: 12, stopAt: Math.round(7.5 * rate), independentVoiceFixture: 'ecb-guide',
+                independent: { prepSignals: true, prepGuidance: 'guided' } };
+            for (const [tag, extra] of [['non-speech-voice', {}], ['pause-non-speech-voice', { control: 'pause', controlAfter: 6.2 }],
+                ['lower-voice-fixture', { levels: { ...levels, bed: .35, voice: .38 } }]]) {
+                try {
+                    const row = await run(tag, { ...voiced, ...extra });
+                    assert.equal(row.first[0], 6 * rate + 1);
+                    assert(row.last[4] < row.first[0] && row.firstDucked === row.first[0]);
+                    assert(row.minimumBedGain >= (extra.levels?.bed ?? 1) * (10 ** (-3 / 20)) - 1e-6);
+                    assert(row.usedAssets.includes('qa.independent.non-speech'));
+                    if (extra.control) assert(row.last[0] < Object.fromEntries(row.notices).paused);
+                } catch (error) {
+                    const row = result.combined.at(-1);
+                    if (row?.name === tag) row.rejected = String(error);
+                    failures.push({ tag, error: String(error) });
+                }
+            }
+            if (failures.length) { auditionTimingFailed = true; (result.markerFailures ??= []).push({ rate, failures }); }
+            continue;
+        }
+        if (independentRun && narrate && process.env.BBW_MARKER_TIMING === '1') {
+            const capturePcm = process.env.BBW_MARKER_TIMING_PCM === '1';
+            const activeTiming = process.env.BBW_MARKER_ACTIVE_TIMING === '1';
+            const windows = reference[rate].cases;
+            const reorientation = windows.find(x => x.label === 'late Focus 21 dwell').checkpoint;
+            const maps = programFor('maps-and-margins');
+            const initial = activeTiming ? createCheckedRenderer(await verifyLaunch(maps), 'integrated')
+                .checkpoint(maps.program_sha256) : undefined;
+            const checkpoints = activeTiming ? [
+                ['marker-and-fixture', initial, 'ecb-guide', 7.5],
+                ['reorientation', reorientation, 'r3.return.orient', 2],
+            ] : [
+                ['steady-threshold', windows.find(x => x.label === 'stable Threshold').checkpoint, undefined, 2],
+                ['dense-destination', await read(join(scratch, '../phase-5e2a/narration-dwell-checkpoint-' + rate + '.json')), undefined, 2],
+                ['reorientation', reorientation, capturePcm ? 'r3.return.orient' : undefined, 2],
+            ];
+            for (const [window, checkpoint, fixture, stopAfter] of checkpoints) for (let repeat = 1; repeat <= 2; repeat++) {
+                const name = 'independent-' + window + (capturePcm ? '-pcm-' : activeTiming ? '-active-' : '-') + repeat;
+                try {
+                    const returnFixture = fixture === 'r3.return.orient';
+                    const row = await run(name, { id: 'maps-and-margins', checkpoint, seconds: stopAfter + 5,
+                        stopAt: checkpoint.frame + Math.round(stopAfter * rate), options: { ...options, breath: 'natural' },
+                        independent: { prepSignals: true, journeyGuidance: returnFixture ? 'guided' : 'off',
+                            prepGuidance: fixture === 'ecb-guide' ? 'guided' : 'independent' },
+                        ...(fixture ? { independentVoiceFixture: fixture } : {}),
+                        preRoll: true, measureOnly: !capturePcm, profileKernel: !capturePcm, timed: !capturePcm });
+                    if (!capturePcm && !withinQuantum(row.timing)) {
+                        row.timingRejected = 'Callback gate exceeded';
+                        auditionTimingFailed = true;
+                    }
+                    if (fixture) {
+                        assert(row.usedAssets.includes('qa.independent.non-speech'));
+                        if (fixture === 'ecb-guide') assert(row.usedAssets.includes('signals.bowl-short.1'));
+                        if (capturePcm && returnFixture) assert.equal(row.first[0], 3061 * rate + 1);
+                    }
+                } catch (error) {
+                    const row = result.combined.at(-1);
+                    if (row?.name === name) row.rejected = String(error);
+                    (result.markerFailures ??= []).push({ name, rate, error: String(error) });
+                    auditionTimingFailed = true;
+                }
+            }
+            continue;
         }
         if (sustained) {
             const requested = complete ? program.frames / rate : Number(process.env.BBW_SUSTAIN_SECONDS ?? 900);
@@ -358,14 +830,37 @@ export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, ev
                 Number.isInteger(repetitions) && repetitions >= 1);
             for (let i = 1; i <= repetitions; i++) {
                 const stopAt = complete ? undefined : rate * requested;
-                const row = await run(`realtime-${i}`, { seconds: requested + 5, stopAt });
+                const row = await run(`realtime-${i}`, { seconds: requested + 5, stopAt,
+                    ...(independentRun ? { independent: { prepSignals: true, softFelt: options.breath !== 'natural', prepGuidance: 'guided',
+                        journeyGuidance: elderRun ? 'guided' : 'familiar', affirmationMode: 'collection',
+                        ...(options.register ? { register: options.register } : {}) }, connectOnReady: true, realElder: elderRun,
+                        ...(fullLiving ? { levels: { ...levels, bed: .35, voice: .40 } } : {}) } : {}) });
                 assert(row.processed >= rate * requested);
-                assert(row.loaded.length >= 7 && row.missing.length === 0);
+                if (independentRun) {
+                    assert.deepEqual(row.loaded.map(x => x.id).sort(), options.breath === 'natural' ? ['signals.bowl-short.1'] :
+                        (options.breath === '5-5' ? ['felt.exhale', 'felt.inhale', 'signals.bowl-short.1'] :
+                            ['felt.exhale', 'felt.hold-in', 'felt.inhale', 'signals.bowl-short.1']));
+                    assert(row.missing.length === 0);
+                    assert.equal(row.audit.straySignalFrames, 0);
+                    assert.equal(row.audit.markers.length, 6);
+                    for (const marker of row.audit.markers) assert(marker.first >= marker.start && marker.last <= marker.end && marker.last > marker.first);
+                } else assert(row.loaded.length >= 7 && row.missing.length === 0);
+                if (elderRun) {
+                    assert(row.loadedElder.length >= 10 && row.missing.length === 0);
+                    assert(row.loadedElder.every(key => row.usedAssets.includes(key)));
+                }
                 assert(row.elapsedSeconds >= requested * .99);
                 assert.equal(row.audit.nonfinite, 0);
                 assert.equal(row.audit.protectedSupplementalPeak, 0);
-                assert.equal(row.audit.protectedGainDeviation, 0);
+                const selectedBed = fullLiving ? .35 : 1;
+                assert.equal(row.audit.protectedGainDeviation, 1 - selectedBed);
                 if (requested >= 555) assert.equal(row.audit.protectedFrames, rate * 90);
+                if (fullLiving) {
+                    const quiet = row.audit.quietStages;
+                    assert(quiet.length > 0 && quiet.every(stage => stage.frames === stage.end - stage.start &&
+                        stage.supplementalPeak === 0 && stage.duckDeviation === 1 - selectedBed));
+                    if (id.endsWith('warmth-returns')) assert(quiet.some(stage => stage.start === rate * 989 && stage.end === rate * 1079));
+                }
                 if (complete) assert.deepEqual(row.terminal, ['completed', program.frames]);
             }
             continue;
@@ -598,12 +1093,42 @@ export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, ev
     if (appOnly && process.env.BBW_AUDITION_APP_STARTUP === '1') {
         result.appStartup = [];
         for (const rate of [44100, 48000]) {
-            const script = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${auditAppStartup})(${rate})` });
+            const script = await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: `(${auditAppStartup})(${rate}, ${independentRun})` });
+            if (elderRun) {
+                for (let run = 1; run <= 2; run++) {
+                    await navigate(qa.url + '?elderStart=' + rate + '-' + run + '#meditate');
+                    const choose = caption => evaluate(`[...document.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(caption)}).click();true`,true);
+                    await eventually(() => evaluate("!!document.querySelector('#focus-practice-title')"));
+                    await choose('Choose Settle Into Support');
+                    await evaluate("[...document.querySelectorAll('label')].find(x=>x.textContent.trim()==='Use independent setup (preview)').querySelector('input').click();true",true);
+                    await evaluate(`(() => {
+                        const label=[...document.querySelectorAll('label')].find(x=>x.textContent.startsWith('Preparation guidance'));
+                        const select=label.querySelector('select');select.value='guided';select.dispatchEvent(new Event('change',{bubbles:true}));
+                    })()`);
+                    await choose('Start Focus Practice');
+                    await eventually(() => evaluate("document.querySelector('[role=timer]')?.textContent.startsWith('0:08')"),20000);
+                    await choose('Stop');
+                    await eventually(() => evaluate('startupCaptures.length===1'));
+                    const capture=await evaluate('startupCaptures[0]');
+                    result.appStartup.push({run,...capture});
+                    assert.equal(capture.rate,rate);
+                    assert.equal(capture.startFrame,0);
+                    assert.equal(capture.firstMarker.start,0);
+                    assert(capture.usedAssets.includes('bbw.elder.authorship.v2.81fe23e8c6ce8859b216'));
+                    console.log(JSON.stringify({ordinaryElderLaunch:run,...capture}));
+                }
+                await cdp.send('Page.removeScriptToEvaluateOnNewDocument',script);
+                continue;
+            }
             await navigate(qa.url + '?startupRate=' + rate + '#meditate');
             const section = "document.querySelector('#authored-transport-title')?.closest('section')";
             const press = label => evaluate(`[...${section}.querySelectorAll('button')].find(b=>b.textContent===${JSON.stringify(label)}).click(); true`, true);
             const status = label => eventually(() => evaluate(`[...(${section}?.querySelectorAll('[role=status]') ?? [])].some(x=>x.textContent===${JSON.stringify(label)})`));
             await eventually(() => evaluate(`Boolean(${section})`));
+            if (independentRun) {
+                for (const label of ['Use independent setup (preview)', 'Six preparation bowl markers'])
+                    await evaluate(`[...${section}.querySelectorAll('label')].find(x=>x.textContent.trim()===${JSON.stringify(label)}).querySelector('input').click()`);
+            }
             for (let run = 1; run <= 2; run++) {
                 await press('Start');
                 await status('playing');
@@ -615,6 +1140,7 @@ export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, ev
                 console.log(JSON.stringify({ ordinaryLaunch: run, ...capture }));
                 assert.equal(capture.rate, rate);
                 assert.equal(capture.startFrame, 0);
+                if (independentRun) assert(capture.firstMarker.start === 0 && Number.isFinite(capture.firstMarker.first) && capture.firstMarker.peak > 0);
                 result.appStartup.push({ run, ...capture });
             }
             await cdp.send('Page.removeScriptToEvaluateOnNewDocument', script);
@@ -673,13 +1199,34 @@ export async function checkCombinedBrowser({ scratch, root, qa, preview, cdp, ev
         await eventually(() => evaluate(`${section}.querySelector('[aria-label="Authored elapsed and planned"]').textContent.startsWith('0:06')`), 8000);
         await press('Stop');
         await status('ended early');
+        if (independentRun) {
+            for (const label of ['Use independent setup (preview)', 'Six preparation bowl markers'])
+                await evaluate(`[...${section}.querySelectorAll('label')].find(x=>x.textContent.trim()===${JSON.stringify(label)}).querySelector('input').click()`);
+            await evaluate(`(() => {
+                const select = [...${section}.querySelectorAll('select')].find(s=>s.parentElement.textContent.startsWith('Affirmation'));
+                select.value = 'personal'; select.dispatchEvent(new Event('change', { bubbles: true }));
+            })()`);
+            await eventually(() => evaluate(`Boolean(${section}.querySelector('textarea'))`));
+            await evaluate(`(() => {
+                const old = document.querySelector('#authored-transport-title').closest('section').querySelector('textarea');
+                Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(old, 'phase-private-fixture-text');
+                old.dispatchEvent(new Event('input', { bubbles: true }));
+            })()`);
+            assert.equal(await evaluate("localStorage.getItem('breathwork-buddy.private-affirmation/1')"), null);
+            await press('Start'); await status('playing');
+            assert.equal(await evaluate(`Boolean(${section}.querySelector('textarea'))`), false);
+            assert.equal(await evaluate(`${section}.textContent.includes('Some preparation audio is unavailable')`), false);
+            await press('Pause'); await status('paused'); await press('Resume'); await status('playing');
+            await press('Stop'); await status('ended early');
+            assert.equal(await evaluate("localStorage.getItem('breathwork-buddy.private-affirmation/1')"), null);
+        }
         assert.equal(await evaluate("indexedDB.databases().then(dbs=>dbs.some(db=>db.name==='breathwork-buddy-authored-evaluation-v1'))"), false);
         const ownership = await evaluate('mixResources');
-        assert.deepEqual([ownership.contexts, ownership.created, ownership.released, ownership.active, ownership.maxActive], [1, 3, 3, 0, 1]);
-        assert.deepEqual(ownership.transfers, [true, true, true]);
+        assert.deepEqual([ownership.contexts, ownership.created, ownership.released, ownership.active, ownership.maxActive], independentRun ? [1, 4, 4, 0, 1] : [1, 3, 3, 0, 1]);
+        assert.deepEqual(ownership.transfers, Array(independentRun ? 4 : 3).fill(true));
         assert(ownership.allocation[0] > 0 && ownership.allocation[0] === ownership.allocation[1]);
         await cdp.send('Page.removeScriptToEvaluateOnNewDocument', tracker);
         result.combinedApp = { freshInstall: true, offlineCachedAudio: true, repeatedPlayback: true, pauseResume: true,
-            savedFixture: false, audibleEntryOffline: true, ownership };
+            savedFixture: false, audibleEntryOffline: true, independentOffline: independentRun, ownership };
     }
 }

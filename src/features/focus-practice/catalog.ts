@@ -1,4 +1,6 @@
 import type { AuthoredRequest } from '../../audio/acoustic/r21/authored/protocol';
+import { independentMix } from '../../audio/acoustic/r21/authored/mix-config';
+import { canonicalJson } from '../../audio/acoustic/r21/authored/contract';
 import type { Breath, TimingOptions } from '../../audio/acoustic/r21/authored/contract';
 import { integratedPreviewAvailable, integratedPreviewBuild } from '../../audio/acoustic/r21/feature';
 import { getProgram } from '../../audio/acoustic/r21/registry';
@@ -66,6 +68,12 @@ export function permitFocus(request: AuthoredRequest, flags = localFocusFlags) {
     if (!entry.breathModes.includes(request.options.breath) || !entry.guidance.includes(request.options.guidance) ||
         (usesBreathHold(request.options.breath) && setup.breathHoldOptIn !== true))
         throw new Error('Choose the preparation rhythm and confirm any breath hold before starting.');
+    if (request.independent !== undefined) {
+        if (!['room', 'imagery'].includes(setup.observation) || setup.sharedPreparationVoice !== false ||
+            !request.mix || canonicalJson(request.mix) !== canonicalJson(independentMix(request.independent, request.mix.levels)) || request.recordEvaluation)
+            throw new Error('Invalid independent Focus Practice selection.');
+        return entry;
+    }
     if (!['room', 'imagery'].includes(setup.observation) || typeof setup.sharedPreparationVoice !== 'boolean' ||
         request.mix?.mode !== 'preparation' || request.mix.playbackProfile !== undefined ||
         request.mix.sharedPreparationVoice !== setup.sharedPreparationVoice || request.recordEvaluation)

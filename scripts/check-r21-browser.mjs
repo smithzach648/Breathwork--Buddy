@@ -5,9 +5,13 @@ import { access, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http';
 import { dirname, extname, join, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { checkAuthoredBrowser } from './check-authored-browser.mjs';
 import { checkCombinedBrowser } from './check-combined-browser.mjs';
+import { checkCollectionsApp } from './check-collections-browser.mjs';
+import { checkRevisedBrowser } from './check-revised-browser.mjs';
+import { checkLargestTransfers } from './check-largest-transfers.mjs';
+import { checkFullCollectionApp } from './check-full-collection-app.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const scratch = resolve(process.argv[2] ?? '../tmp/phase-5b');
@@ -68,8 +72,10 @@ async function connect(url) {
     });
     let id = 0;
     const requests = new Map();
+    const observers = new Set();
     socket.addEventListener('message', event => {
         const message = JSON.parse(event.data);
+        if (message.method) for (const observer of observers) observer(message.method, message.params);
         const pending = requests.get(message.id);
         if (!pending) return;
         requests.delete(message.id);
@@ -77,6 +83,7 @@ async function connect(url) {
         else pending.done(message.result);
     });
     return {
+        onEvent: observer => { observers.add(observer); return () => observers.delete(observer); },
         close: () => socket.close(),
         send: (method, params = {}) => new Promise((done, reject) => {
             requests.set(++id, { done, reject });
@@ -339,8 +346,8 @@ async function measureAppGain() {
     return { full, quieter };
 }
 
-const qa = await serve(join(scratch, 'qa'));
-const preview = await serve(join(scratch, 'preview'));
+const qa = await serve(resolve(process.env.BBW_BROWSER_QA_DIR ?? join(scratch, 'qa')));
+const preview = await serve(resolve(process.env.BBW_BROWSER_PREVIEW_DIR ?? join(scratch, 'preview')));
 const profile = await mkdtemp(join(scratch, 'chromium-'));
 const chrome = spawn(executable, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
     '--autoplay-policy=no-user-gesture-required', '--no-first-run', '--disable-background-networking',
@@ -370,7 +377,34 @@ try {
         await cdp.send('Page.navigate', { url });
         await eventually(() => evaluate(`location.href === ${JSON.stringify(url)} && document.readyState === 'complete'`).catch(() => false));
     };
-    if (focusApp) {
+    if (focusApp && process.env.BBW_LOCAL_PLAYER_FILE) {
+        await cdp.send('Network.enable');
+        await cdp.send('Network.emulateNetworkConditions', { offline:true, latency:0, downloadThroughput:-1, uploadThroughput:-1 });
+        await navigate(pathToFileURL(resolve(process.env.BBW_LOCAL_PLAYER_FILE)).href);
+        const player = "document.querySelector('video,audio')";
+        await eventually(() => evaluate(`Number.isFinite(${player}?.duration)`));
+        assert(await evaluate(`${player}.play().then(()=>true)`, true));
+        await eventually(() => evaluate(`${player}.currentTime>.3`));
+        assert(await evaluate(`${player}.pause();${player}.paused`));
+        const pausedAt = await evaluate(`${player}.currentTime`);
+        assert(await evaluate(`${player}.play().then(()=>true)`, true));
+        await eventually(() => evaluate(`${player}.currentTime>${pausedAt+.25}`));
+        result.localMedia = await evaluate(`({seconds:${player}.duration,pausedAt:${pausedAt},resumedAt:${player}.currentTime,
+            readyState:${player}.readyState,offline:!navigator.onLine,urlProtocol:location.protocol})`);
+        assert.equal(result.localMedia.urlProtocol,'file:');
+        assert(result.localMedia.offline);
+    } else if (focusApp && process.env.BBW_PRODUCT_APP === '1') {
+        const { checkProductBrowser } = await import('./check-product-browser.mjs');
+        await checkProductBrowser({ scratch, preview, cdp, evaluate, call, navigate, eventually, result });
+    } else if (focusApp && process.env.BBW_REVISED_BROWSER) {
+        await checkRevisedBrowser({scratch,preview,cdp,evaluate,call,navigate,eventually,result});
+    } else if (focusApp && process.env.BBW_COMBINED_MEMORY_MATRIX === '1') {
+        await checkLargestTransfers({scratch,preview,cdp,evaluate,navigate,eventually,result});
+    } else if (focusApp && process.env.BBW_FULL_COLLECTION_APP === '1') {
+        await checkFullCollectionApp({qa,cdp,evaluate,eventually,result});
+    } else if (focusApp && process.env.BBW_COMBINED_COLLECTION_APP === '1') {
+        await checkCollectionsApp({scratch,preview,cdp,evaluate,navigate,eventually,result});
+    } else if (focusApp) {
         const { checkFocusApp } = await import('./check-focus-browser.mjs');
         await checkFocusApp({ scratch, preview, cdp, evaluate, navigate, eventually, result });
     } else if (verifyCombined) {
@@ -586,9 +620,17 @@ try {
 } finally {
     const rateSuffix = ['44100', '48000'].includes(process.env.BBW_SUSTAIN_RATE) ? '-' + process.env.BBW_SUSTAIN_RATE : '';
     const name = sustained ? (complete ? 'complete' : 'sustained') + rateSuffix + '-validation.json' :
-        focusApp ? 'focus-app-validation.json' : narrate ?
+        focusApp ? (process.env.BBW_LOCAL_PLAYER_FILE ? 'LOCAL_MEDIA_PLAYER_VALIDATION.json' :
+            process.env.BBW_PRODUCT_APP === '1' ? 'integrated-app-validation.json' :
+            process.env.BBW_REVISED_BROWSER ? 'revised-browser-'+process.env.BBW_REVISED_BROWSER+'.json' :
+            process.env.BBW_FULL_COLLECTION_APP === '1' ? 'full-app'+rateSuffix+'-validation.json' :
+            process.env.BBW_COMBINED_MEMORY_MATRIX === '1' ? 'largest-transfers-validation.json' :
+            process.env.BBW_COMBINED_COLLECTION_APP === '1' ? 'combined-collections-app.json' : 'focus-app-validation.json') : narrate ?
             process.env.BBW_NARRATION_REPORT ?? (process.env.BBW_NARRATION_CASES === 'bed-reference' ? 'narration-bed-reference-validation.json' : 'narration-validation.json') :
-            timingOnly ? 'combined-timing-validation.json' : appOnly ? (process.env.BBW_AUDITION_APP_STARTUP === '1' ? 'ordinary-startup-validation.json' : 'combined-app-validation.json') :
+            timingOnly ? 'combined-timing-validation.json' : appOnly ? (process.env.BBW_REVISED_STARTUP === '1' ? 'revised-ordinary-startup.json' :
+            process.env.BBW_COLLECTION_STARTUP === '1' ? 'combined-ordinary-startup.json' :
+            process.env.BBW_AUDITION_APP_STARTUP === '1' ? 'ordinary-startup-validation.json' :
+            process.env.BBW_INDEPENDENT_LIFECYCLE === '1' ? 'independent-lifecycle-validation.json' : 'combined-app-validation.json') :
             verifyCombined ? 'combined-validation.json' : 'browser-validation.json';
     await writeFile(join(scratch, name), JSON.stringify(result, null, 2) + '\n');
     cdp?.close();

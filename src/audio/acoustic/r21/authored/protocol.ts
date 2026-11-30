@@ -1,4 +1,6 @@
 import type { TimingOptions, AuthoredLaunch } from './contract';
+import type { RevisedLaunch, RevisedOptions } from './revised';
+import type { IndependentLaunch, IndependentOptions } from './independent';
 import type { AuthoredCheckpoint, ClockNotice, ClockPosition, Trace } from './clock';
 import type { MixLevels, MixSelection } from './mix-config';
 import type { PreparedMix } from './orchestration';
@@ -10,7 +12,13 @@ export interface AuthoredRequest {
     bed: number;
     recordEvaluation: boolean;
     mix?: MixSelection;
+    independent?: IndependentOptions;
+    revised?: RevisedOptions;
+    independentHoldOptIn?: boolean;
+    elderPreview?: true;
+    independentPilot?: { priorComfort: boolean; consent: boolean };
     focus?: FocusSetup;
+    collection?: 'living-substrate';
 }
 export interface DiagnosticCapture {
     length: number;
@@ -21,13 +29,19 @@ export interface DiagnosticCapture {
     auditionFromCheckpoint?: boolean;
     timingOnly?: boolean;
     profileKernel?: boolean;
+    independentVoiceFixture?: string;
     stopFrame?: number;
+    revisedFixture?: 'short' | 'maximum' | 'speech-sample';
+    sessionStart?: number;
+    introductionCheckpoint?: unknown;
 }
 export type AuthoredCommandName = 'start' | 'pause' | 'resume' | 'stop' | 'natural' | 'interrupt' | 'dispose';
 export type AuthoredCommand = { type: AuthoredCommandName } |
     { type: 'levels'; levels: MixLevels } |
-    { type: 'prepare'; launch: AuthoredLaunch; scoreText: string; program: unknown; capture?: DiagnosticCapture; mix?: PreparedMix };
+    { type: 'prepare'; launch: AuthoredLaunch; scoreText: string; program: unknown; capture?: DiagnosticCapture; mix?: PreparedMix;
+        independent?: IndependentLaunch; revised?: RevisedLaunch };
 export type AuthoredEvent = ClockNotice |
+    (Extract<ClockNotice, { type: 'terminal' }> & { usedAssets: string[] }) |
     { type: 'frozen'; reason: 'pause' | 'interruption'; position: ClockPosition; checkpoint: AuthoredCheckpoint } |
     { type: 'trace'; entry: Trace } |
     { type: 'fault'; error: string };
@@ -43,9 +57,12 @@ export interface AuthoredStatus {
     problem?: string;
     missingAssets?: readonly string[];
     mixMode?: MixSelection['mode'];
-    scope?: 'focus-practice';
-    preparationVoice?: 'shared-partial' | 'acoustic-only';
+    scope?: 'focus-practice' | 'living-substrate';
+    preparationVoice?: 'shared-partial' | 'acoustic-only' | 'elder-preview' | 'elder-unavailable';
+    totalFrames?: number;
+    audiblePacing?: boolean;
     saved?: boolean;
+    savedSessionId?: string;
     savePending?: boolean;
 }
 

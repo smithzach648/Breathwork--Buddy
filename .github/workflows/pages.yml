@@ -6,10 +6,23 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the tested development build to public Pages (requires release authorization)
+        description: Deploy a separately approved sealed artifact to public Pages
         type: boolean
         required: true
         default: false
+      asset_id:
+        description: GitHub Release asset ID of the approved sealed archive
+        type: string
+        required: false
+      archive_sha256:
+        description: SHA-256 of the exact approved archive
+        type: string
+        required: false
+      variant:
+        description: Approved full release or captured public rollback
+        type: choice
+        options: [full, rollback]
+        default: full
 
 permissions:
   contents: read
@@ -51,9 +64,31 @@ jobs:
         with:
           path: dist
 
+  prepare-sealed-pages:
+    if: github.ref == 'refs/heads/breathwork-buddy-2' && github.event_name == 'workflow_dispatch' && inputs.publish == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Verify and stage the approved Pages archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_ID: ${{ inputs.asset_id }}
+          ARCHIVE_SHA256: ${{ inputs.archive_sha256 }}
+          VARIANT: ${{ inputs.variant }}
+        run: |
+          [[ "$ASSET_ID" =~ ^[0-9]+$ && "$ARCHIVE_SHA256" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" > "$RUNNER_TEMP/breathward.zip"
+          python3 scripts/verify-pages-archive.py "$RUNNER_TEMP/breathward.zip" "$ARCHIVE_SHA256" "$VARIANT" "$RUNNER_TEMP/approved-site"
+      - uses: actions/configure-pages@v5
+      - name: Upload the verified files for Pages
+        uses: actions/upload-pages-artifact@v4
+        with:
+          name: breathward-sealed-pages
+          path: ${{ runner.temp }}/approved-site
+
   deploy:
     if: github.event_name == 'workflow_dispatch' && inputs.publish == true
-    needs: build
+    needs: [build, prepare-sealed-pages]
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -65,3 +100,5 @@ jobs:
       - name: Deploy production artifact
         id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: breathward-sealed-pages

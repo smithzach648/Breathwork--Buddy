@@ -2,6 +2,8 @@ import type { RendererCheckpoint, RenderStereo } from '../vendor/runtime/checked
 import { rendererVersion, transportVersion, type AuthoredScore, type CueBus, type Stage } from './contract';
 import type { AuthoredMix } from './orchestration';
 import { pacingVoiceReservation } from './mix-config';
+import { requiresAudibleNotes, revisedVoiceSlots } from './revised';
+import type { ArrivalPresentation } from './arrival-presentation';
 
 export type ClockStatus = 'ready' | 'playing' | 'pausing' | 'paused' | 'resuming' | 'interrupted' | 'stopping' | 'completed' | 'ended-early';
 export type Outcome = 'completed' | 'ended-early';
@@ -22,6 +24,7 @@ export interface AuthoredCheckpoint {
     readonly clockVersion: typeof transportVersion;
     readonly transportSha256: string;
     readonly renderer: RendererCheckpoint;
+    readonly introduction?: RendererCheckpoint;
     readonly nextReservation: number;
     readonly emitted: readonly string[];
     readonly naturalAt: number | null;
@@ -61,6 +64,7 @@ export class AuthoredClock {
         private readonly trace: (entry: Trace) => void,
         startFrame = 0,
         private readonly mix?: AuthoredMix,
+        private readonly arrival?: ArrivalPresentation,
     ) {
         this.frame = startFrame;
         this.endFrame = mix?.evaluationEnd ?? score.frames;
@@ -118,11 +122,13 @@ export class AuthoredClock {
     checkpoint(): AuthoredCheckpoint {
         if (this.status !== 'paused' && this.status !== 'interrupted') throw new Error('Playback has not frozen.');
         const renderer = this.renderer.checkpoint(this.score.program_sha256);
-        if (renderer.frame !== this.frame) throw new Error('Renderer and authored clock disagree.');
+        const introduction = this.arrival?.checkpoint(this.score.program_sha256);
+        if (renderer.frame !== (this.arrival?.baseFrame(this.frame) ?? this.frame) || (introduction && introduction.frame !== this.frame))
+            throw new Error('Renderer and authored clock disagree.');
         return this.held = {
             schema: 'bbw.authored-active-checkpoint/1.0.0',
             rendererVersion, clockVersion: transportVersion, transportSha256: this.transportSha256,
-            renderer, nextReservation: this.nextReservation, emitted: this.emitted.slice(), naturalAt: this.naturalAt,
+            renderer, ...(introduction ? {introduction} : {}), nextReservation: this.nextReservation, emitted: this.emitted.slice(), naturalAt: this.naturalAt,
         };
     }
     interrupt() {
@@ -135,13 +141,14 @@ export class AuthoredClock {
     resume() {
         if (this.status !== 'paused' && this.status !== 'interrupted') return;
         const held = this.held;
-        if (!held || held.renderer.frame !== this.frame || held.transportSha256 !== this.transportSha256 ||
+        if (!held || held.renderer.frame !== (this.arrival?.baseFrame(this.frame) ?? this.frame) || held.transportSha256 !== this.transportSha256 ||
             held.rendererVersion !== rendererVersion || held.clockVersion !== transportVersion ||
             held.nextReservation !== this.cursorAt(this.frame) || held.nextReservation !== this.nextReservation ||
             held.naturalAt !== this.naturalAt || held.emitted.length !== this.emitted.length ||
             held.emitted.some((id, i) => id !== this.emitted[i]))
             throw new Error('The active checkpoint is stale or mismatched.');
         this.renderer = this.restore(held.renderer);
+        this.arrival?.restore(this.frame,held.introduction);
         this.held = undefined;
         this.mix?.resume();
         if (this.endFrame - this.frame < this.pauseFrames) {
@@ -197,9 +204,10 @@ export class AuthoredClock {
             if (event.start_frame >= to) break;
             this.nextReservation++;
             if (event.start_frame < this.frame) continue; // Slot belongs to an earlier exact render interval.
-            const cancelled = commandCancels ||
+            const pacedInstruction = event.id === revisedVoiceSlots.breath && this.score.variant.breath_mode !== 'natural';
+            const cancelled = commandCancels || (pacedInstruction && requiresAudibleNotes(this.score.variant.breath_mode) && !this.mix?.canSpeakPacing()) ||
                 (this.naturalAt !== null && (event.bus === 'breath_clock' || event.bus === 'note' ||
-                    (!!this.mix && event.id === pacingVoiceReservation)));
+                    (!!this.mix && (event.id === pacingVoiceReservation || pacedInstruction))));
             if (!cancelled) this.emitted.push(event.id);
             this.trace({ type: 'cue', id: event.id, bus: event.bus, frame: event.start_frame,
                 expires: event.end_frame, disposition: cancelled ? 'cancelled' : 'eligible' });
@@ -236,9 +244,10 @@ export class AuthoredClock {
         const r = length === right.length ? right : right.subarray(0, length);
         this.dispatch(this.frame + length);
         kernelTiming?.(true);
-        this.renderer(l, r);
+        if (this.arrival) this.arrival.render(this.renderer,this.frame,l,r,capture ? (a,b)=>capture(a,b,'raw',length) : undefined);
+        else this.renderer(l, r);
         kernelTiming?.(false);
-        capture?.(l, r, 'raw', length);
+        if (!this.arrival) capture?.(l, r, 'raw', length);
         this.mix?.render(l, r, this.frame, length);
         this.applyGain(l, r, length);
         capture?.(l, r, 'output', length);

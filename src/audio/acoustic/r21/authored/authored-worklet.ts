@@ -1,10 +1,16 @@
 import { verifySealedLaunch } from '../launch';
-import { sha256Ascii } from '../sha256';
+import { sha256Ascii, sha256NarrationManifest } from '../sha256';
 import { createCheckedRenderer, validateCheckpoint, type VerifiedLaunch } from '../vendor/runtime/checked_renderer.mjs';
 import { authoredProcessor, verifyAuthoredScore } from './contract';
 import { AuthoredClock, type ClockNotice } from './clock';
 import type { AuthoredCommand, AuthoredEvent, DiagnosticCapture } from './protocol';
+import { verifyIndependent } from './independent';
+import { canonicalJson } from './contract';
+import { independentMix } from './mix-config';
 import { AuthoredMix } from './orchestration';
+import { verifyElderTransfer } from './elder-pack';
+import { arrivalPreflight, continuousEcbPresentation, crossfadeSeconds, verifyRevised } from './revised';
+import { ArrivalPresentation, assertEcbEnvelope } from './arrival-presentation';
 
 declare const sampleRate: number;
 declare const currentFrame: number;
@@ -33,6 +39,14 @@ class AuthoredCapture {
     private quantum = 0;
     private buses?: Float32Array[];
     private protected?: readonly [number, number];
+    private markers: { id: string; start: number; end: number; first: number | null; last: number | null; peak: number }[] = [];
+    private straySignalFrames = 0;
+    private voiceNoteOverlap = 0;
+    private maximumDuckWhilePacing=0;
+    private quietStages: { start: number; end: number; frames: number; supplementalPeak: number; duckDeviation: number }[] = [];
+    private quietIndex = 0;
+    private appliedLevelFrames: number[] = [];
+    private auditBed=1;
     private protectedFrames = 0;
     private protectedSupplementalPeak = 0;
     private protectedGainDeviation = 0;
@@ -85,13 +99,43 @@ class AuthoredCapture {
         this.quantum = quantum;
         if (this.blocks < this.timings.length) this.timings[this.blocks++] = this.now() - began;
     }
+    levelsApplied(frame: number) { this.appliedLevelFrames.push(frame); }
     enableBuses() {
         this.buses = Array.from({ length: 9 }, () => new Float32Array(this.left.length));
     }
-    enableAudit(protectedInterval: readonly [number, number]) { this.protected = protectedInterval; }
+    enableAudit(protectedInterval: readonly [number, number], score?: import('./contract').AuthoredScore, bed=1) {
+        this.protected = protectedInterval;
+        this.auditBed=bed;
+        this.quietStages = (score?.stages ?? []).filter(stage => stage.quiet).map(stage => ({
+            start: stage.start_frame, end: stage.end_frame, frames: 0, supplementalPeak: 0, duckDeviation: 0,
+        }));
+        this.markers = (score?.reservations ?? []).filter(r => r.id.startsWith('prep-phase-bowl.')).map(r =>
+            ({ id: r.id, start: r.start_frame, end: r.end_frame, first: null, last: null, peak: 0 }));
+    }
     get busTap() { return this.buses ? this.collectBusSample : this.protected ? this.auditBusSample : undefined; }
     private auditBusSample = (frame: number, voiceL: number, voiceR: number, noteL: number, noteR: number,
         signalL: number, signalR: number, _bedL: number, _bedR: number, gain: number) => {
+        if (noteL || noteR) {
+            if (voiceL || voiceR) this.voiceNoteOverlap++;
+            this.maximumDuckWhilePacing=Math.max(this.maximumDuckWhilePacing,Math.max(0,this.auditBed-gain));
+        }
+        if (this.markers.length && (signalL || signalR)) {
+            let owner;
+            for (const marker of this.markers) if (frame >= marker.start && frame < marker.end) { owner = marker; break; }
+            if (owner) {
+                owner.first ??= frame;
+                owner.last = frame;
+                owner.peak = Math.max(owner.peak, Math.abs(signalL), Math.abs(signalR));
+            } else this.straySignalFrames++;
+        }
+        let stage = this.quietStages[this.quietIndex];
+        while (stage && frame >= stage.end) stage = this.quietStages[++this.quietIndex];
+        if (stage && frame >= stage.start) {
+            stage.frames++;
+            stage.supplementalPeak = Math.max(stage.supplementalPeak, Math.abs(voiceL), Math.abs(voiceR),
+                Math.abs(noteL), Math.abs(noteR), Math.abs(signalL), Math.abs(signalR));
+            stage.duckDeviation = Math.max(stage.duckDeviation, Math.abs(1 - gain));
+        }
         if (frame < this.protected![0] || frame >= this.protected![1]) return;
         this.protectedFrames++;
         this.protectedSupplementalPeak = Math.max(this.protectedSupplementalPeak, Math.abs(voiceL), Math.abs(voiceR),
@@ -117,9 +161,12 @@ class AuthoredCapture {
             startFrame: this.startFrame,
             frames: this.offset, processed: this.processed, callbacks: this.callbacks,
             gaps: this.gaps, firstGap: this.firstGap, rate: sampleRate, quantum: this.quantum,
+            ...(this.appliedLevelFrames.length ? {appliedLevelFrames:this.appliedLevelFrames} : {}),
             ...(this.buses ? { buses: this.buses.map(bus => bus.subarray(0, this.offset)) } : {}),
             ...(this.protected ? { audit: { peak: this.peak, nonfinite: this.nonfinite, protectedFrames: this.protectedFrames,
-                protectedSupplementalPeak: this.protectedSupplementalPeak, protectedGainDeviation: this.protectedGainDeviation } } : {}),
+                protectedSupplementalPeak: this.protectedSupplementalPeak, protectedGainDeviation: this.protectedGainDeviation,
+                quietStages: this.quietStages,voiceNoteOverlap:this.voiceNoteOverlap,maximumDuckWhilePacing:this.maximumDuckWhilePacing,
+                ...(this.markers.length ? { markers: this.markers, straySignalFrames: this.straySignalFrames } : {}) } } : {}),
         }, [...ears.map(ear => ear.buffer), this.timings.buffer, ...(this.kernelTimings ? [this.kernelTimings.buffer] : []), ...(this.buses?.map(bus => bus.buffer) ?? [])]);
     }
 }
@@ -145,6 +192,7 @@ class AuthoredProcessor extends AudioWorkletProcessor {
                     this.port.close();
                 } else if (data.type === 'levels') {
                     this.mix?.levels(data.levels);
+                    if (this.capture && this.clock) this.capture.levelsApplied(this.clock.framePosition);
                 } else if (data.type === 'start' || data.type === 'pause' || data.type === 'resume' ||
                     data.type === 'stop' || data.type === 'natural' || data.type === 'interrupt') {
                     this.clock?.[data.type]();
@@ -159,27 +207,50 @@ class AuthoredProcessor extends AudioWorkletProcessor {
             if (message.capture !== undefined && !qa) throw new Error('Checkpoint injection is unavailable.');
             const verified = await verifySealedLaunch(message.program, sampleRate, sha256Ascii, message.launch.templateId);
             const timing = await verifyAuthoredScore(message.launch, message.scoreText, sampleRate, sha256Ascii);
+            const independent = message.independent;
+            if (independent ? (!message.mix || canonicalJson(independentMix(independent.options, message.mix.selection.levels)) !==
+                    canonicalJson(message.mix.selection)) : message.mix?.selection.mode === 'independent')
+                throw new Error('Independent mix does not match its verified descriptor.');
+            const historical = independent ? await verifyIndependent(timing.launch, timing.score, independent, sha256Ascii) : timing.score;
+            if (message.revised && (!arrivalPreflight || !independent)) throw new Error('Revised preparation is private and requires independent setup.');
+            const revised = message.revised && independent ? await verifyRevised(timing.launch,historical,independent,message.revised,sha256Ascii) : undefined;
+            const score = revised?.score ?? historical;
+            if (message.mix?.elder && (!independent || message.mix.selection.mode !== 'independent'))
+                throw new Error('Elder narration cannot be attached to this launch.');
+            const elder = message.mix?.elder && independent ? await verifyElderTransfer(message.mix.elder, revised?.retained ?? score,
+                { launch: timing.launch, independent, ...(revised ? { revised } : {}) }, sha256NarrationManifest) : undefined;
             if (this.initial !== 'verifying') return;
             const capture: DiagnosticCapture | undefined = qa ? message.capture : undefined;
-            const renderer = createCheckedRenderer(verified, 'integrated', capture?.checkpoint);
+            const restore = (state?: import('../vendor/runtime/checked_renderer.mjs').RendererCheckpoint)=>createCheckedRenderer(verified,'integrated',state);
+            const renderer = restore(capture?.checkpoint as Parameters<typeof restore>[0]);
             this.verified = verified;
-            const start = (capture?.checkpoint as { frame?: number } | undefined)?.frame ?? 0;
+            const baseStart = (capture?.checkpoint as {frame?:number}|undefined)?.frame ?? 0;
+            const start = capture?.sessionStart ?? baseStart;
+            const offset = revised?.descriptor.offset ?? 0;
+            const introState = capture?.introductionCheckpoint as Parameters<typeof restore>[0];
+            if (!Number.isSafeInteger(start) || start<0 || start>=score.frames || baseStart!==Math.max(0,start-offset) ||
+                (!!introState !== (offset>0 && start>0 && start<offset+crossfadeSeconds*score.rate)) || (introState && introState.frame!==start))
+                throw new Error('Invalid authored presentation checkpoint.');
+            const profile = revised?.descriptor.presentation;
+            if (profile === continuousEcbPresentation) assertEcbEnvelope(verified);
+            const presentation = offset || profile === continuousEcbPresentation ?
+                new ArrivalPresentation(restore, offset, score.rate, start, introState, profile) : undefined;
             if (capture) this.capture = new AuthoredCapture(capture.length, start, capture.timingClock, capture.timingOnly, capture.profileKernel);
             if (capture?.buses) this.capture!.enableBuses();
-            if (capture?.audit) this.capture!.enableAudit(timing.score.protected);
+            if (capture?.audit) this.capture!.enableAudit(score.protected, independent ? score : undefined,message.mix?.selection.levels.bed);
             if (capture?.stopFrame !== undefined) {
-                if (!Number.isSafeInteger(capture.stopFrame) || capture.stopFrame < start || capture.stopFrame >= timing.score.frames)
+                if (!Number.isSafeInteger(capture.stopFrame) || capture.stopFrame < start || capture.stopFrame >= score.frames)
                     throw new Error('Invalid diagnostic Stop position.');
                 this.stopFrame = capture.stopFrame;
             }
             if (capture?.auditionFromCheckpoint && (!capture.checkpoint || !message.mix?.selection.playbackProfile))
                 throw new Error('A narration audition needs a verified warm checkpoint and playback profile.');
-            if (message.mix) this.mix = new AuthoredMix(timing.score, message.mix, this.capture?.busTap,
-                capture?.auditionFromCheckpoint ? start : 0);
+            const voiced = revised ? elder?.map(clip=>({ ...clip, reservation:score.reservations.find(r=>r.id===clip.reservation.id)! })) : elder;
+            if (message.mix) this.mix = new AuthoredMix(score, message.mix, this.capture?.busTap,
+                capture?.auditionFromCheckpoint ? start : 0, capture?.independentVoiceFixture, voiced, revised?.descriptor,capture?.revisedFixture);
             if (this.mix?.evaluationEnd && start >= this.mix.evaluationEnd) throw new Error('Invalid fixture position.');
-            this.clock = new AuthoredClock(timing.score, timing.launch.transportSha256, renderer,
-                state => createCheckedRenderer(verified, 'integrated', state),
-                notice => this.onNotice(notice), entry => this.send({ type: 'trace', entry }), start, this.mix);
+            this.clock = new AuthoredClock(score, revised?.descriptor.transportSha256 ?? independent?.supplementalSha256 ?? timing.launch.transportSha256,
+                renderer, restore, notice => this.onNotice(notice), entry => this.send({ type: 'trace', entry }), start, this.mix, presentation);
             this.initial = 'ready';
             this.send({ type: 'state', status: 'ready', position: this.clock.position() });
         } catch (error) {
@@ -196,10 +267,13 @@ class AuthoredProcessor extends AudioWorkletProcessor {
                 try {
                     const checkpoint = clock.checkpoint();
                     validateCheckpoint(verified, 'integrated', checkpoint.renderer);
+                    if (checkpoint.introduction) validateCheckpoint(verified,'integrated',checkpoint.introduction);
                     this.send({ type: 'frozen', reason: frozen === 'paused' ? 'pause' : 'interruption',
                         position: notice.position, checkpoint });
                 } catch (error) { this.fault(error); }
             });
+        } else if (notice.type === 'terminal' && this.mix?.independent) {
+            this.send({ ...notice, usedAssets: this.mix.usedAssets() });
         } else {
             this.send(notice);
         }

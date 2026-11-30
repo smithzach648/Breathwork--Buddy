@@ -12,12 +12,28 @@ import { cyclePattern,patterns, customDuration, validateConfig, type PatternId }
 import { formatDuration } from '../../shared/format';
 import { blockName, MAX_BLOCKS, MAX_NAME, newBlock, repairDraft, validateRoutine } from '../../routines/model';
 import { routineRepository, type RoutineRepository } from '../../routines/repository';
+import { maxRoutineFileBytes, serializeRoutine } from '../../routines/portable';
 
 export function Routines({ onStart, onBack, repository = routineRepository, binauralSelected=false,preferences=defaultPreferences(),runtime }: { onStart: (id: string) => Promise<void>; onBack: () => void; repository?: RoutineRepository; binauralSelected?:boolean;preferences?:Preferences;runtime?:PracticeRuntime }) {
     const [rows, setRows] = useState<Routine[]>([]), [draft, setDraft] = useState<Routine>(), [error, setError] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [deleting, setDeleting] = useState<string>(), [repair, setRepair] = useState(false);
+    const [imported, setImported] = useState('');
     async function reload() { setRows(await repository.list()); setLoading(false); }
     useEffect(() => { let live = true; repository.list().then(rows => { if (live) { setRows(rows); setLoading(false); } }).catch(() => { if (live) { setError('Routines could not be read. Please try again.'); setLoading(false); } }); return () => { live = false; }; }, [repository]);
     async function action(work: () => Promise<unknown>, message: string) { setBusy(true); setError(''); try { await work(); } catch (error) { setError(`${message} ${error instanceof Error ? error.message : 'Please try again.'}`); } finally { setBusy(false); } }
+    async function importFile(file: File) {
+        if (file.size > maxRoutineFileBytes) throw new Error('This routine file is too large.');
+        const routine = await repository.importConfiguration(await file.text());
+        await reload();
+        setImported(`Imported “${routine.name}”.`);
+    }
+    function exportConfig(row: Routine) {
+        const url = URL.createObjectURL(new Blob([serializeRoutine(row)], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = (row.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'breathward') + '.routine.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
     function edit(row?: Routine) { let valid = true; try { if (row) validateRoutine(row); } catch { valid = false; } setDraft(row ? valid ? structuredClone(row) : repairDraft(row) : { ...repairDraft({}), stages: [newBlock()],foundation:warmFoundation(preferences) }); setRepair(!valid); setError(''); }
     function replace(index: number, block: RoutineStage) { if (draft) setDraft({ ...draft, stages: draft.stages.map((existing, i) => i === index ? block : existing) }); }
     function move(index: number, direction: number) { if (!draft) return; const blocks = [...draft.stages]; [blocks[index], blocks[index + direction]] = [blocks[index + direction], blocks[index]]; setDraft({ ...draft, stages: blocks }); }
@@ -67,11 +83,22 @@ export function Routines({ onStart, onBack, repository = routineRepository, bina
         </form> : <>
             <p className="intro">Combine familiar practices and save them on this device.</p>
             <button className="primary" disabled={busy} onClick={() => edit()}>Create routine</button>
+            <details>
+                <summary>Import a routine file</summary>
+                <label>Choose a Breathward routine <input type="file" accept=".json,application/json" disabled={busy} onChange={event => {
+                    const file = event.currentTarget.files?.[0];
+                    event.currentTarget.value = '';
+                    if (file) { setImported(''); void action(() => importFile(file), 'Could not import the routine.'); }
+                }}/></label>
+                <p>Imported routines are saved as copies. Any sound set to use defaults follows this device’s settings.</p>
+            </details>
+            {imported && <p role="status">{imported}</p>}
             {loading ? <p>Loading routines…</p> : !rows.length ? <p>No saved routines yet.</p> : <ul className="routine-list">{rows.map((row, index) => {
                 let issue = ''; try { validateRoutine(row); } catch (error) { issue = error instanceof Error ? error.message : 'Invalid routine.'; }
                 const name = typeof row?.name === 'string' && row.name.trim() ? row.name : `Routine ${index + 1}`;
                 return <li className="panel" key={row.id}><h2>{name}</h2>{issue ? <p className="notice" role="status">{issue}</p> : <p className="muted">{row.stages.length} {row.stages.length === 1 ? 'block' : 'blocks'}</p>}
                     {!issue&&row.foundation&&<p className="muted">From Start · {recipeSummary(row.foundation)}</p>}
+                    {!issue && <button disabled={busy} onClick={() => void action(async () => exportConfig(row), 'Could not save the routine file.')}>Export routine file</button>}
                     {!issue&&row.stages.filter(b=>b.kind==='meditation').map(b=><p key={b.id} className="muted">Meditation · {b.audioPolicy==='silent'?'Silent':b.audioPolicy==='custom'&&b.sound?'Custom · '+recipeSummary(b.sound):'Inherited defaults, resolved at Start'}</p>)}
                     <div className="practice-actions"><button className="primary" disabled={busy || !!issue} aria-label={`Start ${name}`} onClick={() => void action(() => onStart(row.id), 'Routine could not start.')}>Start</button><button disabled={busy} aria-label={`Edit ${name}`} onClick={() => edit(row)}>Edit</button><button disabled={busy || !!issue} aria-label={`Duplicate ${name}`} onClick={() => void action(async () => { await repository.duplicate(row.id); await reload(); }, 'Duplicate could not be saved.')}>Duplicate</button><button disabled={busy} aria-label={`Delete ${name}`} onClick={() => setDeleting(row.id)}>Delete</button></div>
                     {deleting === row.id && <section className="notice" role="alertdialog" aria-label={`Delete ${name}?`}><p>Delete “{name}” from this device? Your previous History stays saved.</p><button disabled={busy} onClick={() => void action(async () => { await repository.remove(row.id); setDeleting(undefined); await reload(); }, 'Delete failed. Your routine is still saved.')}>Confirm delete</button> <button disabled={busy} onClick={() => setDeleting(undefined)}>Keep routine</button></section>}
