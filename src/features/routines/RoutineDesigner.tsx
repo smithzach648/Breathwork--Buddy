@@ -12,6 +12,8 @@ import {templateRoutine,type RoutineTemplateId,type RoutineVariant} from '../../
 import {routineRepository} from '../../routines/repository';
 import {blockName,MAX_BLOCKS,validateRoutine} from '../../routines/model';
 import {formatDuration} from '../../shared/format';
+import {chooseBlockSound,setBlockProgression} from '../../meditation/block-sound';
+import {ProgressionEditor} from '../../meditation/ProgressionEditor';
 import {developedRecipe} from '../../meditation/environment';
 import {AcousticScenePicker} from '../../meditation/AcousticControls';
 import {HormesisDetails} from '../practice/HormesisDetails';
@@ -51,7 +53,7 @@ export function RoutineDesigner({template,runtime,preferences,onPreferencesChang
   {error&&<p className="notice" role="alert">{error}</p>}
   {template&&<div className="segmented" aria-label="Routine length">{(['short','unhurried','custom'] as const).map(v=><button key={v} className="choice" disabled={busy} aria-pressed={variant===v} onClick={()=>choose(v)}>{v==='short'?'Short':v==='unhurried'?'Unhurried':'Custom'}</button>)}</div>}
   <p className="subtext">{variant==='short'?'The original sequence.':variant==='unhurried'?'More time for paced breathing or meditation. Hormesis rounds and retention targets stay the same.':'Adjust your sequence below.'} Longer is optional, with no required feeling or outcome.</p>
-  <section className="panel routine-summary"><h2>Your sequence</h2><ol>{draft.stages.map((b,i)=><li key={b.id}>{blockName(b)}{b.kind==='patterned'?' · '+b.cycles+' cycles':b.kind==='meditation'?' · '+b.durationSeconds/60+' minutes':b.kind==='settling'?' · '+b.durationSeconds+' seconds':''}</li>)}</ol></section>
+  <section className="panel routine-summary"><h2>Your sequence</h2><ol>{draft.stages.map((b,i)=><li key={b.id}>{blockName(b)}{b.kind==='patterned'?' · '+b.cycles+' cycles':b.kind==='meditation'?' · '+formatDuration(b.durationSeconds):b.kind==='settling'?' · '+b.durationSeconds+' seconds':''}</li>)}</ol></section>
   {hormesis&&<p className="notice">{HORMESIS_SAFETY}</p>}
   <details open={variant==='custom'}><summary>Customize sequence</summary>
   <label className="field"><span>Routine name</span><input aria-label="Routine name" maxLength={80} placeholder="My own rhythm" disabled={busy} value={draft.name} onChange={e=>setDraft({...draft,name:e.target.value})}/></label>
@@ -63,8 +65,9 @@ export function RoutineDesigner({template,runtime,preferences,onPreferencesChang
    </>:block.kind==='hormesis'?<HormesisDetails config={block}/>
    :block.kind==='settling'?<label className="field"><span>Natural breathing · seconds</span><input aria-label={'Block '+(index+1)+' settling seconds'} type="number" min="30" max="600" value={Number.isFinite(block.durationSeconds)?block.durationSeconds:''} disabled={busy} onChange={e=>replace(index,{...block,durationSeconds:e.target.value===''?NaN:Number(e.target.value)})}/></label>
    :block.kind==='meditation'?<>
-    <label className="field"><span>Meditation time · minutes</span><select aria-label={'Block '+(index+1)+' meditation minutes'} value={block.durationSeconds/60} disabled={busy} onChange={e=>replace(index,{...block,durationSeconds:Number(e.target.value)*60})}>{[5,10,15,20,30,45,60].map(n=><option key={n} value={n}>{n} minutes</option>)}</select></label>
-    <AcousticScenePicker id={'routine-scene-'+block.id} value={block.audioPolicy==='silent'?'off':block.sound?.acoustic?.scene??'threshold'} seconds={block.durationSeconds} disabled={busy} onChange={scene=>{if(scene==='legacy')return;replace(index,scene==='off'?{...block,audioPolicy:'silent',sound:undefined}:{...block,audioPolicy:'custom',sound:developedRecipe({...preferences,meditation:{...preferences.meditation,acousticScene:scene}})});}}/>
+    {block.sound?.acoustic?.version!=='acoustic-environment.3'&&<label className="field"><span>Meditation time · minutes</span><select aria-label={'Block '+(index+1)+' meditation minutes'} value={block.durationSeconds/60} disabled={busy} onChange={e=>replace(index,{...block,durationSeconds:Number(e.target.value)*60})}>{Array.from(new Set([5,10,15,20,30,45,60,block.durationSeconds/60])).sort((a,b)=>a-b).map(n=><option key={n} value={n}>{n} minutes</option>)}</select></label>}
+    <AcousticScenePicker id={'routine-scene-'+block.id} value={block.audioPolicy==='silent'?'off':block.sound?.acoustic?.scene??'threshold'} seconds={block.durationSeconds} disabled={busy} progression onChange={scene=>replace(index,chooseBlockSound(block,scene,preferences))}/>
+    {block.sound?.acoustic?.version==='acoustic-environment.3'&&<ProgressionEditor value={block.sound.acoustic.progression} disabled={busy} onChange={value=>replace(index,setBlockProgression(block,value,preferences))}/>}
     <p className="subtext">Meditation begins directly. No preparation repeats.</p>
    </>:null}
    <div className="action-row"><button type="button" disabled={busy||index===0} aria-label={'Move block '+(index+1)+' up'} onClick={()=>move(index,-1)}>Move up</button><button type="button" disabled={busy||index===draft.stages.length-1} aria-label={'Move block '+(index+1)+' down'} onClick={()=>move(index,1)}>Move down</button><button type="button" disabled={busy||draft.stages.length===1} aria-label={'Remove block '+(index+1)} onClick={()=>change({...draft,stages:draft.stages.filter((_,i)=>i!==index)})}>Remove</button></div>

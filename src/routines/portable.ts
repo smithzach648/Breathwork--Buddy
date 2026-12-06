@@ -21,7 +21,14 @@ function cleanRecipe(recipe: SoundRecipe): SoundRecipe {
     const { version, texture, source, noiseLevel, musicLevel, loop, mode, toneLevel, opening, closing, signalLevel, acoustic } = recipe;
     if (source.startsWith('local:')) throw new Error('Replace imported device audio with a built-in sound before sharing this routine.');
     return { version, texture, source, noiseLevel, musicLevel, loop, mode, toneLevel, opening, closing, signalLevel,
-        ...(acoustic ? { acoustic: { version: acoustic.version, scene: acoustic.scene, recipes: acoustic.recipes, mix: acoustic.mix } } : {}) };
+        ...(acoustic ? { acoustic: acoustic.version==='acoustic-environment.3'
+            ? {version:acoustic.version,scene:acoustic.scene,recipes:[],mix:acoustic.mix,progression:{
+                version:acoustic.progression.version,stages:acoustic.progression.stages.map(({scene,dwellSeconds,incoming})=>
+                    ({scene,dwellSeconds,...(incoming ? {incoming:{edgeId:incoming.edgeId,seconds:incoming.seconds}} : {})})),
+            }}
+            : acoustic.version==='acoustic-environment.2'
+            ? {version:acoustic.version,scene:acoustic.scene,recipes:[],mix:acoustic.mix}
+            : {version:acoustic.version,scene:acoustic.scene,recipes:acoustic.recipes,mix:acoustic.mix} } : {}) };
 }
 
 function portable(routine: Routine): PortableRoutine {

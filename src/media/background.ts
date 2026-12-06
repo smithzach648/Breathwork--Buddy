@@ -96,7 +96,7 @@ export class BackgroundController {
         this.session = session;
         const plan=environmentPlan(session,this.practiceLevel);
         const key = `${session.sessionId}:${session.status}:${session.stageId}:${session.stage?.phase}`;
-        if (key === this.sessionKey && !plan) return;
+        if (key === this.sessionKey && !plan && !session.meditationPaused) return;
         const newSession = session.status === 'running' && (!this.sessionKey.startsWith(`${session.sessionId}:running:`));
         this.sessionKey = key;
         if (newSession) {
@@ -109,6 +109,7 @@ export class BackgroundController {
         this.follow();
     }
     private follow() {
+        if(this.session?.meditationPaused){if(this.intent)this.pause(false,50);return;}
         const plan=environmentPlan(this.session,this.practiceLevel);
         if(plan){
             this.gain.setBase(this.preferences.volumes.master*(this.liveMusic.get(this.levelKey())??plan.musicLevel),this.preferences.guidance.ducking);

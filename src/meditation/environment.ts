@@ -4,7 +4,9 @@ import type { Preferences } from '../settings/preferences';
 import type { PracticeConfig } from '../session/config';
 import type { SessionState } from '../session/engine';
 import { meditationWindow } from './policy';
-import {acousticSelection,validAcousticSelection,ACOUSTIC_SCENES,type AcousticSelection,type AcousticSceneId} from './acoustic-scenes';
+import {acousticSelection,validAcousticSelection,ACOUSTIC_SCENES,focusLabel,isR21Scene,progressionSelection,R21_ACOUSTIC_SCENES,type AcousticSelection,type AcousticSceneId} from './acoustic-scenes';
+import {meditationMix} from './soundscape-mix';
+import {progressionSeconds,type FocusProgression} from './progression';
 
 export type SignalKind = 'off' | 'legacy' | 'bowl';
 /** Additive JSON recipe; local media identities remain device-local. */
@@ -46,12 +48,18 @@ export function recipeFromPreferences(p: Preferences): SoundRecipe {
     if(p.meditation.acousticScene==='off')return {...r,texture:'off',source:'none',mode:'off',opening:'off',closing:'off'};
     return p.meditation.acousticScene&&p.meditation.acousticScene!=='legacy'?sceneRecipe(r,p.meditation.acousticScene,p):r;
 }
-export function developedScene(p:Preferences):AcousticSceneId|'off'{const s=p.meditation.acousticScene;return !s||s==='legacy'?'threshold':s;}
+export function developedScene(p:Preferences):AcousticSceneId|'off'|'legacy'{return p.meditation.acousticScene??'threshold';}
 /** Current UI uses complete developed environments; old frozen recipes remain valid. */
-export function developedRecipe(p:Preferences):SoundRecipe{return recipeFromPreferences({...p,meditation:{...p.meditation,acousticScene:developedScene(p)}});}
+export function developedRecipe(p:Preferences,progression?:FocusProgression):SoundRecipe{
+    const recipe=recipeFromPreferences({...p,meditation:{...p.meditation,acousticScene:progression?'threshold':developedScene(p)}});
+    return progression?progressionRecipe(recipe,progression,p):recipe;
+}
 export function silentRecipe(p: Preferences): SoundRecipe { const r={...recipeFromPreferences(p),texture:'off' as const,source:'none',mode:'off' as const,opening:'off' as const,closing:'off' as const};delete r.acoustic;return r; }
 export function warmFoundation(p: Preferences): SoundRecipe { const r={...recipeFromPreferences(p),texture:'brown' as const,source:'none',mode:'off' as const,opening:'off' as const,closing:'off' as const};delete r.acoustic;return r; }
-export function sceneRecipe(r:SoundRecipe,scene:AcousticSceneId,p:Preferences):SoundRecipe{return {...r,texture:'off',mode:'off',acoustic:acousticSelection(scene,r.acoustic?.mix??p.journeyMix)};}
+export function sceneRecipe(r:SoundRecipe,scene:AcousticSceneId,p:Preferences):SoundRecipe{return {...r,texture:'off',mode:'off',acoustic:acousticSelection(scene,r.acoustic?.mix??meditationMix(p))};}
+export function progressionRecipe(r:SoundRecipe,progression:FocusProgression,p:Preferences):SoundRecipe{
+    return {...r,texture:'off',mode:'off',acoustic:progressionSelection(progression,r.acoustic?.mix??meditationMix(p))};
+}
 export function customMeditation(p: Preferences): SoundRecipe { return {...recipeFromPreferences(p),opening:'off',closing:'bowl',signalLevel:.5}; }
 export function preferencesFromRecipe(p:Preferences,r:SoundRecipe):Preferences {return {...structuredClone(p),background:{source:r.source,loop:r.loop,mode:'off'},volumes:{...p.volumes,ambience:r.musicLevel},meditation:{...p.meditation,noise:r.texture,noiseVolume:r.noiseLevel,music:r.source!=='none',binaural:{mode:r.mode,level:r.toneLevel},openingSignal:r.opening!=='off',completionSignal:r.closing!=='off',signalLevel:r.signalLevel}};}
 export function resolveEnvironment(config: PracticeConfig, p: Preferences): FrozenEnvironment {
@@ -79,6 +87,8 @@ export function validEnvironment(e: FrozenEnvironment) {
         && !!e.legacyBackground && ['off','entire','retention','after'].includes(e.legacyBackground.mode) && typeof e.legacyBackground.source==='string' && typeof e.legacyBackground.loop==='boolean' && bounded(e.legacyMusicLevel,1);
 }
 export function recipeSummary(r: SoundRecipe) {
+    if(r.acoustic?.version==='acoustic-environment.3')return `Custom Focus progression · ${r.acoustic.progression.stages.length} stages · ${Math.floor(progressionSeconds(r.acoustic.progression)/60)} min ${progressionSeconds(r.acoustic.progression)%60} sec`;
+    if(isR21Scene(r.acoustic?.scene))return `${focusLabel(R21_ACOUSTIC_SCENES.find(s=>s.id===r.acoustic!.scene)!)} · opening ${r.opening} / closing ${r.closing}`;
     if(r.acoustic)return `${ACOUSTIC_SCENES.find(s=>s.id===r.acoustic!.scene)?.name??'Acoustic environment'} · no preparation · opening ${r.opening} / closing ${r.closing}`;
     const track=r.source==='ambience.floating'?'Floating':r.source==='ambience.homeAgain'?'Home Again':'My Audio';
     return `${r.texture==='off'?(r.source==='none'?'Off':'Selected audio'):r.texture==='brown'?'Warm':'Legacy masking'}${r.source!=='none'?(r.texture!=='off'?' + ':' · ')+track:''} · ${r.mode==='off'?'tones Off':r.mode==='modulated'?'Experimental Modulated':r.mode} · opening ${r.opening} / closing ${r.closing}`;
@@ -89,7 +99,7 @@ export function activeRecipe(session?: SessionState) {
 }
 /** Pure engine-derived presentation intent. No future breathing/retention timers. */
 export function environmentPlan(session?: SessionState,practiceLevel?:number) {
-    if (!session || session.status!=='running') return undefined;
+    if (!session || session.status!=='running'||session.meditationPaused) return undefined;
     const e=session.snapshot?.meditationSound?.environment;
     if (!e) return undefined;
     const current=activeRecipe(session);

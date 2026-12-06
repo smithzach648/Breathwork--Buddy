@@ -1,3 +1,5 @@
+import {isAcousticScene} from '../meditation/acoustic-scenes';
+import {defaultSoundscapeLevels,soundscapeLevels,validSoundscapeLevels,type SoundscapeLevels} from '../meditation/soundscape-mix';
 import {validRecoverySound,type RecoveryHoldSound} from '../session/recovery-sound';
 import {validNarrationMode,type PracticeNarrationMode} from '../session/practice-narration';
 import {validPracticeAudio,type PracticeAudio} from '../session/practice-audio';
@@ -9,6 +11,7 @@ export type NoiseColor = 'white' | 'pink' | 'brown';
 export type BinauralMode = 'off' | 'baseline' | 'layered' | 'modulated';
 export interface BinauralPreferences { mode:BinauralMode; level:number }
 export interface MeditationPreferences {
+    soundscapeLevels?: SoundscapeLevels;
     acousticScene?:import('../meditation/acoustic-scenes').AcousticSceneId|'legacy'|'off';
     durationMinutes: number;
     music: boolean;
@@ -22,14 +25,14 @@ export interface MeditationPreferences {
     signalLevel?: number;
     binaural: BinauralPreferences;
 }
-export const meditationDefaults = (): MeditationPreferences => ({ durationMinutes: 10, music: false, noise: 'brown', noiseVolume: .1, openingSignal: true, completionSignal: true, showTimer: true, signalKind:'bowl',signalLevel:.35,signalDefaults:'bowl.1', binaural:{mode:'off',level:.08} });
+export const meditationDefaults = (): MeditationPreferences => ({ durationMinutes: 10, music: false, noise: 'brown', noiseVolume: .1, openingSignal: true, completionSignal: true, showTimer: true, signalKind:'bowl',signalLevel:.35,signalDefaults:'bowl.1', binaural:{mode:'off',level:.08},soundscapeLevels:defaultSoundscapeLevels() });
 function validMeditationBase(value: unknown): value is MeditationPreferences {
     if (!value || typeof value !== 'object') return false;
     const m = value as MeditationPreferences;
     return Number.isInteger(m.durationMinutes) && m.durationMinutes >= 1 && m.durationMinutes <= 60 && ['off','white','pink','brown'].includes(m.noise) && Number.isFinite(m.noiseVolume) && m.noiseVolume >= 0 && m.noiseVolume <= .35 && ['music','openingSignal','completionSignal','showTimer'].every(key => typeof m[key as keyof MeditationPreferences] === 'boolean');
 }
 export function validBinaural(value:unknown):value is BinauralPreferences {const b=value as BinauralPreferences;return !!b && ['off','baseline','layered','modulated'].includes(b.mode) && Number.isFinite(b.level) && b.level>=0 && b.level<=.3;}
-export function validMeditation(value:unknown):value is MeditationPreferences{return validMeditationBase(value)&&validBinaural(value.binaural)&&(value.acousticScene===undefined||['legacy','off','threshold','expansion','timeless','open','flow'].includes(value.acousticScene))&&(value.signalKind===undefined||['legacy','bowl'].includes(value.signalKind))&&(value.signalLevel===undefined||Number.isFinite(value.signalLevel)&&value.signalLevel>=0&&value.signalLevel<=1);}
+export function validMeditation(value:unknown):value is MeditationPreferences{return validMeditationBase(value)&&validBinaural(value.binaural)&&(value.soundscapeLevels===undefined||validSoundscapeLevels(value.soundscapeLevels))&&(value.acousticScene===undefined||(value.acousticScene==='legacy'||value.acousticScene==='off'||isAcousticScene(value.acousticScene)))&&(value.signalKind===undefined||['legacy','bowl'].includes(value.signalKind))&&(value.signalLevel===undefined||Number.isFinite(value.signalLevel)&&value.signalLevel>=0&&value.signalLevel<=1);}
 export interface Preferences {
     recoveryHoldSound?:RecoveryHoldSound;
     practiceNarration?:PracticeNarrationMode;
@@ -59,8 +62,10 @@ export function normalizePreferences(value: unknown): Preferences {
     if (['off', 'entire', 'retention', 'after'].includes(p.background?.mode || '')) defaults.background.mode = p.background!.mode;
     if (typeof p.background?.loop === 'boolean') defaults.background.loop = p.background.loop;
     if (validMeditationBase(p.meditation)) defaults.meditation = {...structuredClone(p.meditation),binaural:validBinaural(p.meditation.binaural)?structuredClone(p.meditation.binaural):{mode:'off',level:.08}};
+    defaults.meditation.soundscapeLevels=validSoundscapeLevels(p.meditation?.soundscapeLevels)
+        ? structuredClone(p.meditation.soundscapeLevels) : soundscapeLevels(defaults.journeyMix);
     if(defaults.meditation.signalDefaults!=='bowl.1'){defaults.meditation.signalKind='bowl';defaults.meditation.signalLevel=Math.min(defaults.meditation.signalLevel??.35,.35);defaults.meditation.signalDefaults='bowl.1';}
-    if(defaults.meditation.acousticScene!==undefined&&!['legacy','off','threshold','expansion','timeless','open','flow'].includes(defaults.meditation.acousticScene))delete defaults.meditation.acousticScene;
+    if(defaults.meditation.acousticScene!==undefined&&defaults.meditation.acousticScene!=='legacy'&&defaults.meditation.acousticScene!=='off'&&!isAcousticScene(defaults.meditation.acousticScene))delete defaults.meditation.acousticScene;
     return { ...defaults, theme: p.theme!, volumes: { ...p.volumes! } };
 }
 function validBase(value: unknown): boolean { if (!value || typeof value !== 'object')

@@ -10,6 +10,8 @@ import {hormesisConfig} from '../../session/hormesis';
 import {withMeditation} from '../../session/practice-followup';
 import {developedScene} from '../../meditation/environment';
 import {AcousticScenePicker} from '../../meditation/AcousticControls';
+import {ProgressionEditor} from '../../meditation/ProgressionEditor';
+import {customScene,defaultProgression,progressionIssue} from '../../meditation/progression';
 import type {AcousticSceneId} from '../../meditation/acoustic-scenes';
 import {PRACTICE_NARRATION} from '../../audio/practice-narration';
 import { BlockDetails } from '../history/BlockDetails';
@@ -34,7 +36,10 @@ export function Practice({ runtime, state, onDone, onRoutines, onMeditation, pre
 }) {
     const [preset, setPreset] = useState<PatternId | 'hormesis-foundation' | 'hormesis-advanced'>(initialPreset);
     const [breathingCycles,setBreathingCycles]=useState(10);
-    const [addMeditation,setAddMeditation]=useState(false),[meditationMinutes,setMeditationMinutes]=useState(5),[meditationScene,setMeditationScene]=useState<AcousticSceneId|'off'>(()=>developedScene(preferences));
+    const [addMeditation,setAddMeditation]=useState(false),[meditationMinutes,setMeditationMinutes]=useState(5),[meditationScene,setMeditationScene]=useState<AcousticSceneId|'off'|'legacy'|typeof customScene>(()=>developedScene(preferences));
+    const [progression,setProgression]=useState(defaultProgression);
+    const customMeditation=addMeditation&&meditationScene===customScene;
+    const meditationIssue=customMeditation?progressionIssue(progression):undefined;
     const [practiceAudio,setPracticeAudio]=useState(()=>practiceAudioFor(preferences));
     const [narration,setNarration]=useState<PracticeNarrationMode>(preferences.practiceNarration??'full');
     useEffect(()=>setNarration(preferences.practiceNarration??'full'),[preferences.practiceNarration]);
@@ -49,7 +54,7 @@ export function Practice({ runtime, state, onDone, onRoutines, onMeditation, pre
     const elapsed=meditating?(session.stage!.durationMs-session.remainingMs)/1000:0;
     const hormesis = preset.startsWith('hormesis');
     function selectedPractice():ExerciseConfig{return hormesis?hormesisConfig(preset==='hormesis-foundation'?'foundation':'advanced'):cyclePattern(preset as PatternId,breathingCycles);}
-    function baseSelection():PracticeConfig{const practice=selectedPractice();if(addMeditation){const c=withMeditation(practice,meditationMinutes,meditationScene,preferences);return c.kind==='routine'?{...c,routine:{...c.routine,practiceAudio}}:c;}return {...practice,guidanceProfile:'soft-felt-marshall.1',practiceAudio};}
+    function baseSelection():PracticeConfig{const practice=selectedPractice();if(addMeditation){const c=withMeditation(practice,meditationMinutes,meditationScene,preferences,progression);return c.kind==='routine'?{...c,routine:{...c.routine,practiceAudio}}:c;}return {...practice,guidanceProfile:'soft-felt-marshall.1',practiceAudio};}
     function selection(){return withPracticeNarration(baseSelection(),{...preferences,practiceNarration:narration});}
     let plannedSeconds:number|undefined,introSeconds=0;try{const plan=createSnapshot(selection());plannedSeconds=plan.plannedDurationSeconds;introSeconds=plan.stages.filter(s=>s.phase==='practice-introduction').reduce((n,s)=>n+s.durationMs/1000,0);}catch{/* Start shows invalid selections. */}
     async function start(config?: PracticeConfig) {
@@ -81,6 +86,7 @@ export function Practice({ runtime, state, onDone, onRoutines, onMeditation, pre
       <div className="practice-actions">
         {narration==='full'&&session.stage?.holdGuidance&&session.stage.phase==='retention'&&session.stage.durationMs-session.remainingMs>=20000&&session.stage.durationMs-session.remainingMs<42000&&<p className='suite-prompt'>{PRACTICE_NARRATION['practice.hold.soften.1'].script}</p>}
       {session.releaseAvailable && <button className="primary" onClick={() => runtime.engine.releaseRetention()}>Release retention</button>}
+        {meditating&&<button onClick={()=>session.meditationPaused?void runtime.resumeMeditation():runtime.engine.pauseMeditation()}>{session.meditationPaused?'Resume':'Pause'}</button>}
         <button onClick={() => runtime.engine.stop(meditating ? 'ended-early' : undefined)}>{meditating ? 'End Early' : 'Stop practice'}</button>
       </div>
       {session.stage?.blockKind === 'hormesis-round' && <details><summary>Comfort and early Release</summary><p className="muted">The retention target is optional. Release whenever you wish and recover comfortably. Rapid breathing or retention can cause dizziness or fainting: practice seated or lying down, never in water, while driving, or where fainting could cause injury. Stop for dizziness, chest symptoms or significant discomfort.</p></details>}
@@ -120,13 +126,17 @@ export function Practice({ runtime, state, onDone, onRoutines, onMeditation, pre
       </select></details>
       {!hormesis ? <><label htmlFor="breathing-cycles">Breathing cycles</label><div className="segmented" aria-label="Complete breathing cycles">{[5,10,20,...(preset==='coherent'?[25]:[])].map(n=><button className="choice" key={n} aria-pressed={breathingCycles===n} onClick={()=>setBreathingCycles(n)}>{n} cycles</button>)}</div><details><summary>Choose another cycle count</summary><input aria-label="Breathing cycles" id="breathing-cycles" type="number" min="1" max={Math.min(100,Math.floor(1800/patterns[preset as PatternId].seconds.reduce((a,b)=>a+b,0)))} step="1" value={Number.isFinite(breathingCycles)?breathingCycles:''} onChange={e=>setBreathingCycles(e.target.value===''?NaN:Number(e.target.value))}/></details><p className="muted">One cycle includes the full inhale, any holds, and exhale. {Number.isFinite(breathingCycles)&&`${formatDuration(patterns[preset as PatternId].seconds.reduce((a,b)=>a+b,0)*breathingCycles)} breathing${introSeconds?' + '+introSeconds+'-second introduction':''}.`}</p></> : <HormesisDetails config={selectedPractice() as Extract<ExerciseConfig,{kind:'hormesis'}>}/>}
       {hormesis&&<RecoverySoundPicker value={preferences.recoveryHoldSound??'chords'} onChange={recoveryHoldSound=>onPreferencesChange?.({...preferences,recoveryHoldSound})}/>}
-      <PracticeSoundPreview config={selection()} runtime={runtime} preferences={preferences}/>
+      <PracticeSoundPreview config={meditationIssue?selectedPractice():selection()} runtime={runtime} preferences={preferences}/>
       <PracticeNarrationControl value={narration} onChange={changeNarration}/>
       <PracticeAudioControls narration={narration} value={practiceAudio} hormesis={hormesis} onChange={next=>{setPracticeAudio(next);onPreferencesChange?.({...preferences,practiceAudio:next});}}/>
       <label className="theme"><input type="checkbox" checked={addMeditation} onChange={e=>setAddMeditation(e.target.checked)}/>Add meditation afterward</label>
-      {addMeditation&&<><label htmlFor="followup-minutes">Meditation afterward · minutes</label><select id="followup-minutes" value={meditationMinutes} onChange={e=>setMeditationMinutes(Number(e.target.value))}>{[5,10,15,20,30].map(n=><option value={n} key={n}>{n} minutes</option>)}</select><AcousticScenePicker id="followup-scene" value={meditationScene} seconds={meditationMinutes*60} onChange={s=>{if(s!=='legacy')setMeditationScene(s);}}/><p className="muted">After the final recovery and a short transition, meditation begins automatically. No preparation is repeated.</p></>}
+      {addMeditation&&<>{!customMeditation&&<><label htmlFor="followup-minutes">Meditation afterward · minutes</label><select id="followup-minutes" value={meditationMinutes} onChange={e=>setMeditationMinutes(Number(e.target.value))}>{[5,10,15,20,30].map(n=><option value={n} key={n}>{n} minutes</option>)}</select></>}
+        <AcousticScenePicker id="followup-scene" value={meditationScene} seconds={meditationMinutes*60} progression onChange={setMeditationScene}/>
+        {customMeditation&&<ProgressionEditor value={progression} onChange={setProgression}/>}
+        <p className="muted">After the final recovery and a short transition, meditation begins automatically.</p>
+      </>}
       {plannedSeconds!==undefined&&<p className="muted" role="status">Total planned time: {formatDuration(plannedSeconds)}, including {introSeconds?'the introduction, ':''}{addMeditation?'transitions and meditation':'all selected cycles'}. Retention can be released early.</p>}
-      <button className="primary" onClick={() => start()}>Start practice</button>
+      <button className="primary" disabled={!!meditationIssue} onClick={() => start()}>Start practice</button>
       <p className="muted">{introSeconds?`The selected introduction takes ${introSeconds} seconds, then all selected cycles begin and finish in full.`:'All selected cycles begin directly, without a spoken introduction.'} Hormesis retentions and recovery keep their selected timing.</p>
       <p className="muted">Voice and breath levels can be adjusted in Settings.</p>
     </section>

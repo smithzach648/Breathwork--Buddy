@@ -22,6 +22,7 @@ export interface RuntimeAudio extends SessionAudio {
     setPreferences(p: Preferences): void;
     setSignalLevel?(level:number):void;
     setJourneyMix?(mix:import('../meditation-suite/mix').ListenerMix):void;
+    setMeditationMix?(mix:import('../meditation-suite/mix').ListenerMix):void;
     resynchronize(): void;
     diagnostics(): AudioDiagnostics;
     subscribe(listener: () => void): () => void;
@@ -123,17 +124,24 @@ export class PracticeRuntime {
     cancelStart() { ++this.startGeneration; this.state = { ...this.state, starting: false }; this.publish(); }
     async previewNarration(id:string){if(authoredActive(this.state.audio.authored)||this.state.starting||this.engine.getState().status==='running')return false;this.stopNoisePreview();return await this.audio.previewNarration?.(id)??false;}
     breatheNaturally() { const session=this.engine.getState(); if(session.status!=='running'||session.snapshot?.config.kind!=='meditation-journey'||session.stage?.journeySection!=='breathwork')return;if(!this.naturalAdaptations.has(session.sessionId!))this.naturalAdaptations.set(session.sessionId!,session.elapsedMs/1000);this.audio.journeyNaturalBreathing?.();this.publish(); }
-    setJourneyMix(mix:import('../meditation-suite/mix').ListenerMix){this.recordMixChange(mix);this.audio.setJourneyMix?.(mix);}
-    private recordMixChange(mix:import('../meditation-suite/mix').ListenerMix){
+    setJourneyMix(mix:import('../meditation-suite/mix').ListenerMix){this.recordMixChange(mix,'journey');this.audio.setJourneyMix?.(mix);}
+    setMeditationMix(mix:import('../meditation-suite/mix').ListenerMix){this.recordMixChange(mix,'timer');this.audio.setMeditationMix?.(mix);}
+    async resumeMeditation(){
         const session=this.engine.getState();
-        if(session.status==='running'&&(session.snapshot?.config.kind==='meditation-journey'||session.stage?.soundRecipe?.acoustic)){
+        if(!session.meditationPaused)return;
+        await this.audio.unlock(false);
+        if(this.engine.getState().sessionId===session.sessionId)this.engine.resumeMeditation();
+    }
+    private recordMixChange(mix:import('../meditation-suite/mix').ListenerMix,scope:'journey'|'timer'){
+        const session=this.engine.getState();
+        if(session.status==='running'&&(scope==='journey'?session.snapshot?.config.kind==='meditation-journey':!!session.stage?.soundRecipe?.acoustic)){
             const changes=this.mixChanges.get(session.sessionId!)??[],entry={atSeconds:session.elapsedMs/1000,mix:structuredClone(mix),...(session.stage?.blockId?{blockId:session.stage.blockId}:{})};
             if(changes.at(-1)?.atSeconds===entry.atSeconds||changes.length>=1024)changes[changes.length-1]=entry;else changes.push(entry);
             this.mixChanges.set(session.sessionId!,changes);
         }
     }
     preferencesChanged(p: Preferences) {
-        if(p.journeyMix&&JSON.stringify(p.journeyMix)!==JSON.stringify(this.preferences.journeyMix))this.recordMixChange(p.journeyMix);
+        if(p.journeyMix&&JSON.stringify(p.journeyMix)!==JSON.stringify(this.preferences.journeyMix))this.recordMixChange(p.journeyMix,'journey');
         const comparable=(prefs:Preferences)=>{const r=recipeFromPreferences(prefs);if(r.acoustic)r.acoustic={...r.acoustic,mix:undefined as never};return JSON.stringify(r);};
         if(comparable(p)!==comparable(this.preferences)||p.background.source!==this.preferences.background.source)this.stopNoisePreview();
         this.preferences=structuredClone(p);this.audio.setPreferences(p);this.media(()=>this.background?.setPreferences(p));this.media(()=>this.noise?.setPreferences(p));this.media(()=>this.binaural?.setPreferences(p));

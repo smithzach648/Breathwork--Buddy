@@ -21,6 +21,7 @@ import type { JourneyConfig } from '../meditation-suite/model';
 import { APPROVED_NARRATION } from '../meditation-suite/voice-assets';
 import { normalizeMix } from '../meditation-suite/mix';
 import type {AcousticSelection} from '../meditation/acoustic-scenes';
+import {progressionSeconds} from '../meditation/progression';
 import type {ListenerMix} from '../meditation-suite/mix';
 import { integratedPreviewAvailable } from './acoustic/r21/feature';
 import { IntegratedPreview } from './acoustic/r21/preview';
@@ -79,6 +80,7 @@ export class BrowserAudio implements SessionAudio {
     private journeySession?: string;
     private acousticSession?:string;
     private acousticStageId?:string;
+    private meditationPaused=false;
     private sessionMixOverride?:ListenerMix;
     private mediaInput?: AudioNode;
     private legacyInput?: GainNode;
@@ -163,7 +165,7 @@ export class BrowserAudio implements SessionAudio {
                         this.authored?.runningAgain();
                         this.mapClock();
                         const scope = this.active?.scope;
-                        if (scope && !this.active?.started)
+                        if (scope && !this.active?.started && !this.meditationPaused)
                             this.enter({ ...scope, resuming: this.clock.now() - scope.start > 250 });
                     }
                     else { this.authored?.interrupt();this.interruptIntegratedPreview();this.stopPracticeTonePreview();this.stopNarrationPreview();this.stopTracks(); this.signals.stop(); this.journeys.suspend(); if (this.active) this.active = { ...this.active, epoch: ++this.epoch, started: false }; }
@@ -173,7 +175,7 @@ export class BrowserAudio implements SessionAudio {
             if (this.context.state !== 'running') await this.context.resume();
             this.mapClock();
             const scope = this.active?.scope;
-            if (scope && !this.active?.started)
+            if (scope && !this.active?.started && !this.meditationPaused)
                 // Initial resume also emits statechange, which marks the scope as resuming.
                 // A newly started stage still needs its entry cues; later resumes skip them.
                 this.enter({ ...scope, resuming: this.clock.now() - scope.start > 250 });
@@ -209,7 +211,12 @@ export class BrowserAudio implements SessionAudio {
         this.notify();
     }
     setSignalLevel(level:number){this.signals.setLevel(level);this.notify();}
-    setJourneyMix(mix:import('../meditation-suite/mix').ListenerMix){if(this.active)this.sessionMixOverride=structuredClone(mix);this.journeys.setMix(mix);}
+    setJourneyMix(mix:ListenerMix){if(this.journeySession)this.journeys.setMix(mix);}
+    setMeditationMix(mix:ListenerMix){
+        if(!this.acousticSession)return;
+        if(this.acousticSession!=='preview-acoustic')this.sessionMixOverride=structuredClone(mix);
+        this.journeys.setMix(mix);
+    }
     load(id: string, expectedSha256?:string): Promise<AudioBuffer | undefined> {
         const cacheKey=expectedSha256?`${id}/${expectedSha256}`:id;
         const existing = this.loads.get(cacheKey);
@@ -253,6 +260,7 @@ export class BrowserAudio implements SessionAudio {
         this.stopPracticeTonePreview();this.snapshot=snapshot;this.practiceLiveMode=undefined;this.recoverySoundOverride=undefined;
         this.practiceResumeNatural=false;
         this.acousticSession=undefined;this.acousticStageId=undefined;this.sessionMixOverride=undefined;
+        this.meditationPaused=false;
         this.journeySession = snapshot.config.kind === 'meditation-journey' ? sessionId : undefined;
         if(snapshot.config.kind === 'meditation-journey') this.journeys.begin(snapshot.config,start,sessionId);
         else this.journeys.stop();
@@ -261,7 +269,8 @@ export class BrowserAudio implements SessionAudio {
     async preparePractice(snapshot:PracticeSnapshot){
         const ids=new Set(snapshot.stages.flatMap(stage=>stageCues({sessionId:'prepare',stageId:'prepare',stage,start:0,deadline:stage.durationMs}).filter(c=>cueEnabled(c.id,this.preferences)).map(c=>c.id)));
         await Promise.all([...ids].map(async id=>{const asset=PRACTICE_NARRATION[id];if(asset)await this.load(id,asset.sha256);}));
-        if(snapshot.stages.some(s=>!!s.soundRecipe?.acoustic))await this.journeys.prepare(undefined,true);
+        if(snapshot.stages.some(s=>s.soundRecipe?.acoustic?.version==='acoustic-environment.1'))await this.journeys.prepare(undefined,true);
+        if(snapshot.stages.some(s=>s.soundRecipe?.acoustic&&s.soundRecipe.acoustic.version!=='acoustic-environment.1'))await this.journeys.prepareTimer();
         if(snapshot.stages.some(s=>s.soundRecipe?.opening==='bowl'||s.soundRecipe?.closing==='bowl'))await this.load('signals.bowl');
     }
     async previewNarration(id:string){
@@ -396,6 +405,14 @@ export class BrowserAudio implements SessionAudio {
             track.source.disconnect();track.gain.disconnect();
         }
     }
+    pauseMeditation(scope:StageAudio){
+        this.meditationPaused=true;
+        this.signals.cancelStage(scope.stageId);
+        this.journeys.pauseEnvironment();
+        this.stopTracks(track=>track.scope.stageId===scope.stageId,true);
+        if(this.active?.scope.stageId===scope.stageId)this.active={...this.active,epoch:++this.epoch,started:false};
+    }
+    resumeMeditation(delayMs:number){this.meditationPaused=false;this.journeys.resumeEnvironment(delayMs);}
     cancelStage(stageId: string) {
         this.signals.cancelStage(stageId);
         if(this.acousticStageId===stageId||this.active?.scope.stageId===stageId&&this.active.scope.stage.phase==='meditation')this.journeys.suspend(true);
@@ -422,6 +439,7 @@ export class BrowserAudio implements SessionAudio {
     finishSession(sessionId: string, outcome: 'completed' | 'cancelled') {
         if(this.journeySession===sessionId||this.acousticSession===sessionId)this.journeys.stop(outcome==='cancelled');
         this.acousticSession=undefined;this.acousticStageId=undefined;this.sessionMixOverride=undefined;
+        this.meditationPaused=false;
         this.signals.stop(sessionId,outcome === 'completed');
         if (this.active?.scope.sessionId === sessionId) { ++this.epoch; this.active = undefined; }
         this.stopTracks(track=>track.scope.sessionId === sessionId); this.notify();
@@ -433,7 +451,7 @@ export class BrowserAudio implements SessionAudio {
         this.signals.play({sessionId:'preview',stageId:'preview/'+now,start:now,deadline:now+15000,stage:{phase:'meditation',label:'Preview',durationMs:15000,round:0,totalRounds:0,cycle:0,totalCycles:0,soundRecipe:{...recipe,opening:recipe.closing!=='off'?recipe.closing:recipe.opening}}});
     }
     stopSignalPreview(){this.signals.stop('preview');}
-    async previewAcoustic(selection:AcousticSelection,valid=()=>true){await this.journeys.prepare(undefined,true);if(!valid())return;this.journeys.beginEnvironment(selection,180,this.clock.now(),'preview-acoustic');this.acousticSession='preview-acoustic';this.journeys.play();}
+    async previewAcoustic(selection:AcousticSelection,valid=()=>true){if(selection.version!=='acoustic-environment.1')await this.journeys.prepareTimer();else await this.journeys.prepare(undefined,true);if(!valid())return;this.journeys.beginEnvironment(selection,selection.version==='acoustic-environment.3'?progressionSeconds(selection.progression):180,this.clock.now(),'preview-acoustic');this.acousticSession='preview-acoustic';this.journeys.play();}
     stopAcousticPreview(){if(this.acousticSession==='preview-acoustic'){this.journeys.stop(true);this.acousticSession=undefined;this.acousticStageId=undefined;}}
     previewPracticeTones(config:PracticeConfig,style:RecoveryHoldSound){
         this.stopPracticeTonePreview();const c=this.context;if(!c||c.state!=='running'||!this.preferences.guidance.breathSounds||!this.preferences.volumes.master||!this.preferences.volumes.breath)return 0;

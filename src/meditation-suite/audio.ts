@@ -1,3 +1,5 @@
+import timerWorkletUrl from '../audio/acoustic/r21/timer-worklet.ts?worker&url';
+import { timerProcessor, timerRateSupported } from '../audio/acoustic/r21/timer-program';
 import workletUrl from '../audio/acoustic/suite-worklet.ts?worker&url';
 import type { AudioEnvironmentPort } from '../audio/meditation-signals';
 import type { Clock } from '../session/clock';
@@ -15,7 +17,8 @@ type Track = { source: OscillatorNode | AudioBufferSourceNode; gain: GainNode; k
 const isBreathIntro=(id:string)=>id.startsWith('suite.breath-')||id.startsWith('suite.breath.intro.');
 export class JourneyAudio {
   private config?: JourneyConfig;
-  private environment?:{program:Journey;fades:{entrySeconds:number;returnSeconds:number;smoothEntry?:boolean}};
+  private environment?:{selection:AcousticSelection;program?:Journey;seconds:number;fades:{entrySeconds:number;returnSeconds:number;smoothEntry?:boolean}};
+  private timerModules=new WeakMap<AudioContext,Promise<void>>();
   private liveMix?:ListenerMix;
   private mixChanged=false;
   private start = 0;
@@ -74,6 +77,19 @@ export class JourneyAudio {
     })();
     return this.ready;
   }
+  async prepareTimer():Promise<void>{
+    await this.retirement;
+    const context=this.port()?.context;
+    if(!context||context.state!=='running')return;
+    this.error='';
+    try{
+      if(!context.audioWorklet||!timerRateSupported(context.sampleRate))throw new Error('This soundscape needs stereo audio at 44.1 or 48 kHz. Your timer continues.');
+      let pending=this.timerModules.get(context);
+      if(!pending){pending=context.audioWorklet.addModule(timerWorkletUrl);this.timerModules.set(context,pending);}
+      await pending;
+    }catch(error){this.timerModules.delete(context);this.error=error instanceof Error?error.message:'The soundscape could not be prepared. Your timer continues.';}
+    this.changed();
+  }
   begin(config: JourneyConfig, start: number, session: string) {
     this.stop(); this.config = structuredClone(config); this.start = start; this.session = session;
     this.liveMix=effectiveMix(config);this.mixChanged=false;
@@ -82,7 +98,7 @@ export class JourneyAudio {
     this.natural = false; this.notesScheduled = this.bowlsScheduled = 0; this.resumeNaturalUntil = 0;
   }
   beginEnvironment(selection:AcousticSelection,seconds:number,start:number,session:string,entry?:{entrySeconds:number;smoothEntry?:boolean}){
-    this.stop();this.environment={program:acousticProgram(selection,seconds),fades:{entrySeconds:entry?.entrySeconds??Math.min(20,seconds*.1),returnSeconds:Math.min(30,seconds*.15),smoothEntry:entry?.smoothEntry}};
+    this.stop();this.environment={selection,seconds,program:selection.version==='acoustic-environment.1'?acousticProgram(selection,seconds):undefined,fades:{entrySeconds:entry?.entrySeconds??Math.min(20,seconds*.1),returnSeconds:Math.min(30,seconds*.15),smoothEntry:entry?.smoothEntry}};
     this.start=start;this.session=session;this.liveMix=structuredClone(selection.mix);this.mixChanged=true;
     this.soundedBowls.clear();this.soundedVoices.clear();this.skippedVoices=[];this.natural=false;this.notesScheduled=this.bowlsScheduled=this.resumeNaturalUntil=0;
   }
@@ -96,9 +112,20 @@ export class JourneyAudio {
     if(!this.config&&!this.environment)return;
     this.liveMix=structuredClone(mix);this.mixChanged=true;
     const context=this.port()?.context,b=this.buses;
-    if(context&&b){b.notes.gain.setTargetAtTime(mix.levels.breathingTones,context.currentTime,.05);b.bowl.gain.setTargetAtTime(mix.levels.bowl,context.currentTime,.05);b.voice.gain.setTargetAtTime(mix.levels.voice*this.voiceScale,context.currentTime,.05);this.node?.port.postMessage({mix:this.currentLayerMix()});this.refreshDucking();if(mix.levels.voice>0)void this.loadFutureVoices();}
+    if(context&&b){b.notes.gain.setTargetAtTime(mix.levels.breathingTones,context.currentTime,.05);b.bowl.gain.setTargetAtTime(mix.levels.bowl,context.currentTime,.05);b.voice.gain.setTargetAtTime(mix.levels.voice*this.voiceScale,context.currentTime,.05);this.node?.port.postMessage(this.usesTimer?{timerMix:this.timerMix()}:{mix:this.currentLayerMix()});this.refreshDucking();if(mix.levels.voice>0)void this.loadFutureVoices();}
     this.changed();
   }
+  private get usesTimer(){return !!this.environment&&this.environment.selection.version!=='acoustic-environment.1';}
+  pauseEnvironment(){
+    if(this.usesTimer&&this.node)this.node.port.postMessage('pause');
+    else this.suspend(true);
+  }
+  resumeEnvironment(delayMs:number){
+    if(!this.environment)return;
+    this.start+=delayMs;
+    if(this.usesTimer)this.node?.port.postMessage('resume');
+  }
+  private timerMix(){return {warm:this.liveMix?.levels.warm??1,binaural:this.liveMix?.levels.binaural??1};}
   private currentLayerMix(){const m=this.liveMix;return this.mixChanged&&m?{warm:m.levels.warm*LAYER_GAIN.warm,binaural:m.levels.binaural*LAYER_GAIN.binaural}:this.config?layerMix(this.config):undefined;}
   private async loadFutureVoices(){
     const c=this.config,context=this.port()?.context,bus=this.buses?.voice,token=this.generation;
@@ -182,10 +209,22 @@ export class JourneyAudio {
   }
   private playEnvironment(){
     const p=this.environment,port=this.port();if(!p||!port||port.context.state!=='running'||this.active)return;
-    const elapsed=(this.clock.now()-this.start)/1000;if(elapsed>=p.program.timeline.durationSeconds)return;
+    const elapsed=(this.clock.now()-this.start)/1000;if(elapsed>=p.seconds)return;
     const {context,input}=port,origin=context.currentTime-elapsed,token=++this.generation;
     const environment=context.createGain(),duck=context.createGain(),notes=context.createGain(),bowl=context.createGain(),voice=context.createGain();
     environment.connect(duck);duck.connect(input);notes.connect(input);bowl.connect(input);voice.connect(input);this.buses={environment,duck,notes,bowl,voice};this.active=true;
+    if(p.selection.version!=='acoustic-environment.1'){
+      if(!this.timerModules.has(context)){this.error||='The soundscape is unavailable. Your timer continues.';this.suspend();return;}
+      try{
+        const node=new AudioWorkletNode(context,timerProcessor,{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],
+          channelCount:2,channelCountMode:'explicit',processorOptions:{selection:p.selection.version==='acoustic-environment.3'?p.selection.progression:p.selection.scene,seconds:p.seconds,origin,
+            entrySeconds:p.fades.entrySeconds,returnSeconds:p.fades.returnSeconds,mix:this.timerMix()}});
+        this.node=node;node.connect(environment);
+        node.port.onmessage=({data})=>{if(data.ended&&token===this.generation)this.suspend();};
+        node.onprocessorerror=()=>{if(token===this.generation){this.error='The soundscape stopped. Your timer continues.';this.suspend();}};
+      }catch{this.error='The soundscape is unavailable. Your timer continues.';this.suspend();return;}
+      this.changed();return;
+    }
     if(!this.wave||!this.workletReady){this.error='The sound environment is unavailable. Your timer continues.';this.changed();return;}
     try{const node=this.makeNode(context,{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',processorOptions:{program:p.program,wave:this.wave,origin,mix:this.currentLayerMix(),fades:p.fades}});this.node=node;node.connect(environment);
       node.port.onmessage=e=>{if(e.data.capture&&this.capturePending){const pending=this.capturePending;this.capturePending=undefined;clearTimeout(pending.timer);pending.resolve({...e.data,sampleRate:context.sampleRate});}if(e.data.ended){node.disconnect();node.port.close();if(this.node===node)this.node=undefined;this.changed();}};
@@ -223,7 +262,7 @@ export class JourneyAudio {
     this.node=undefined;this.buses=undefined;
     const dispose=()=>{for(const track of tracks){try{track.source.stop();}catch{/* Already ended. */}track.source.disconnect();track.gain.disconnect();}node?.disconnect();node?.port.close();if(buses)Object.values(buses).forEach(bus=>bus.disconnect());};
     if(smooth&&context?.state==='running'&&(node||tracks.length)){
-      for(const gain of [buses?.environment,...tracks.map(t=>t.gain)])if(gain){const p=gain.gain;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(context.currentTime);else{p.cancelScheduledValues(context.currentTime);p.setValueAtTime(p.value,context.currentTime);}p.linearRampToValueAtTime(0,context.currentTime+.05);}
+      for(const gain of [this.usesTimer?undefined:buses?.environment,...tracks.map(t=>t.gain)])if(gain){const p=gain.gain;if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(context.currentTime);else{p.cancelScheduledValues(context.currentTime);p.setValueAtTime(p.value,context.currentTime);}p.linearRampToValueAtTime(0,context.currentTime+.05);}
       for(const track of tracks)try{track.source.stop(context.currentTime+.05);}catch{/* Already ended. */}
       node?.port.postMessage('stop');this.tracks.clear();
       this.retirement=new Promise<void>(resolve=>setTimeout(()=>{dispose();resolve();},80));
@@ -235,11 +274,11 @@ export class JourneyAudio {
   capture(seconds = 1) {
     return new Promise<unknown>((resolve, reject) => {
       const context = this.port()?.context;
-      if (!this.node || !context || this.capturePending || seconds <= 0 || seconds > 2) { reject(new Error('Capture needs a playing journey and 0–2 seconds.')); return; }
+      if (!this.node || !context || this.usesTimer || this.capturePending || seconds <= 0 || seconds > 2) { reject(new Error('Capture needs a playing journey and 0–2 seconds.')); return; }
       const timer = setTimeout(() => { this.capturePending = undefined; reject(new Error('Capture timed out')); }, 5000);
       this.capturePending = { resolve, reject, timer }; this.node.port.postMessage({ captureFrames: Math.round(context.sampleRate * seconds) });
     });
   }
   voiceActive() { const elapsed = (this.clock.now() - this.start) / 1000; return [...this.tracks].some(t => t.kind === 'voice' && elapsed >= t.at && elapsed < t.end); }
-  diagnostics() { return { active: this.active, environmentGraphs: this.node ? 1 : 0, activeTracks: this.tracks.size, notesScheduled: this.notesScheduled, bowlsScheduled: this.bowlsScheduled, naturalBreathing: this.natural, naturalUntilSeconds: this.resumeNaturalUntil, sourceBytes: this.wave?.byteLength ?? 0, error: this.error, session: this.session,skippedVoices:[...new Set(this.skippedVoices)],layerMix:this.currentLayerMix(),liveMix:this.liveMix?structuredClone(this.liveMix):undefined }; }
+  diagnostics() { return { active: this.active, environmentGraphs: this.node ? 1 : 0, activeTracks: this.tracks.size, notesScheduled: this.notesScheduled, bowlsScheduled: this.bowlsScheduled, naturalBreathing: this.natural, naturalUntilSeconds: this.resumeNaturalUntil, sourceBytes: this.wave?.byteLength ?? 0, error: this.error, session: this.session,skippedVoices:[...new Set(this.skippedVoices)],layerMix:this.usesTimer?this.timerMix():this.currentLayerMix(),liveMix:this.liveMix?structuredClone(this.liveMix):undefined }; }
 }

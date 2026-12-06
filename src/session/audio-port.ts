@@ -13,6 +13,8 @@ export interface SessionAudio {
     enter(stage: StageAudio): void;
     cancelStage(stageId: string): void;
     cancelSession(sessionId: string): void;
+    pauseMeditation?(stage: StageAudio): void;
+    resumeMeditation?(delayMs: number): void;
     completeStage?(stage: StageAudio): void;
     finishSession?(sessionId: string, outcome: 'completed' | 'cancelled'): void;
 }

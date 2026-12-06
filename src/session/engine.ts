@@ -16,6 +16,7 @@ export interface SessionState {
     readonly stagesCompleted: number;
     readonly roundsCompleted: number;
     readonly releaseAvailable: boolean;
+    readonly meditationPaused?: boolean;
     readonly result?: SessionResult;
 }
 const idle: SessionState = Object.freeze({ status: 'idle', remainingMs: 0, elapsedMs: 0, stagesCompleted: 0, roundsCompleted: 0, releaseAvailable: false });
@@ -37,6 +38,8 @@ export class DeterministicSessionEngine {
     private completedBlocks = new Set<string>();
     private completedCycles = new Map<string, number>();
     private meditationSeconds = 0;
+    private pausedAt?: number;
+    private pausedDurationMs = 0;
     private endReason?: 'ended-early';
     private audioEnabled = true;
     constructor(private clock: Clock, private scheduler: Scheduler, private audio: SessionAudio = silent) { }
@@ -61,6 +64,7 @@ export class DeterministicSessionEngine {
         this.retentions = [];
         this.blockTimes.clear(); this.completedBlocks.clear(); this.completedCycles.clear();
         this.meditationSeconds = 0; this.endReason = undefined;
+        this.pausedAt=undefined;this.pausedDurationMs=0;
         this.startTime = this.clock.now();
         this.stageStart = this.startTime;
         this.deadline = this.stageStart + snapshot.stages[0].durationMs;
@@ -76,14 +80,14 @@ export class DeterministicSessionEngine {
         this.notify();
     }
     private enterAudio(resuming = false) {
-        if (this.audioEnabled) {
+        if (this.audioEnabled && this.pausedAt===undefined) {
             const { sessionId, stageId, stage } = this.state;
             this.sound(() => this.audio.enter({ sessionId: sessionId!, stageId: stageId!, stage: stage!, start: this.stageStart, deadline: this.deadline, resuming }));
         }
     }
     private arm() {
         this.cancelWakeup?.();
-        if (this.state.status !== 'running')
+        if (this.state.status !== 'running'||this.pausedAt!==undefined)
             return;
         const generation = this.generation;
         const stageId = this.state.stageId;
@@ -119,7 +123,7 @@ export class DeterministicSessionEngine {
         }
     }
     reconcile() {
-        if (this.state.status !== 'running')
+        if (this.state.status !== 'running'||this.pausedAt!==undefined)
             return;
         this.cancelWakeup?.();
         this.cancelWakeup = undefined;
@@ -158,11 +162,32 @@ export class DeterministicSessionEngine {
         this.enterAudio();
         this.arm();
     }
+    pauseMeditation() {
+        this.reconcile();
+        const {sessionId,stageId,stage}=this.state;
+        if(this.state.status!=='running'||stage?.phase!=='meditation'||this.pausedAt!==undefined)return;
+        const now=this.clock.now();
+        this.pausedAt=now;
+        this.cancelWakeup?.();this.cancelWakeup=undefined;
+        this.sound(()=>this.audio.pauseMeditation?.({sessionId:sessionId!,stageId:stageId!,stage,start:this.stageStart,deadline:this.deadline}));
+        this.state={...this.state,meditationPaused:true};
+        this.publish(now);
+    }
+    resumeMeditation() {
+        if(this.pausedAt===undefined)return;
+        const now=this.clock.now(),delay=now-this.pausedAt;
+        this.pausedAt=undefined;this.pausedDurationMs+=delay;
+        this.startTime+=delay;this.stageStart+=delay;this.deadline+=delay;
+        this.sound(()=>this.audio.resumeMeditation?.(delay));
+        this.state={...this.state,meditationPaused:false};
+        this.publish(now);
+        this.enterAudio(true);this.arm();
+    }
     stop(reason?: 'ended-early') {
         this.reconcile();
         if (this.state.status !== 'running')
             return;
-        const now = this.clock.now();
+        const now = this.pausedAt??this.clock.now();
         this.endReason = reason;
         this.finishStage(now, 'cancelled');
         this.finish('cancelled', now);
@@ -173,7 +198,9 @@ export class DeterministicSessionEngine {
         this.cancelWakeup?.();
         this.cancelWakeup = undefined;
         this.sound(() => { if (this.audio.finishSession) this.audio.finishSession(sessionId,outcome); else this.audio.cancelSession(sessionId); });
-        const result: SessionResult = { id: sessionId, routineId: snapshot.config.kind === 'routine' ? snapshot.config.routine.id : snapshot.config.presetId, practiceName: snapshot.name, startedAt: snapshot.startedAt, endedAt: new Date(Date.parse(snapshot.startedAt) + Math.max(0, end - this.startTime)).toISOString(), plannedDurationSeconds: snapshot.plannedDurationSeconds, actualDurationSeconds: Math.max(0, end - this.startTime) / 1000, outcome, stagesCompleted: this.stagesCompleted, roundsCompleted: snapshot.config.kind === 'hormesis' ? this.roundsCompleted : undefined, retentions: this.retentions.length ? structuredClone(this.retentions) : undefined };
+        const wallElapsed=end-this.startTime+this.pausedDurationMs+(this.pausedAt===undefined?0:this.clock.now()-this.pausedAt);
+        this.pausedAt=undefined;
+        const result: SessionResult = { id: sessionId, routineId: snapshot.config.kind === 'routine' ? snapshot.config.routine.id : snapshot.config.presetId, practiceName: snapshot.name, startedAt: snapshot.startedAt, endedAt: new Date(Date.parse(snapshot.startedAt) + Math.max(0,wallElapsed)).toISOString(), plannedDurationSeconds: snapshot.plannedDurationSeconds, actualDurationSeconds: Math.max(0, end - this.startTime) / 1000, outcome, stagesCompleted: this.stagesCompleted, roundsCompleted: snapshot.config.kind === 'hormesis' ? this.roundsCompleted : undefined, retentions: this.retentions.length ? structuredClone(this.retentions) : undefined };
         if(snapshot.config.kind==='patterned'&&snapshot.config.cycles)result.patternedBreathing={presetId:snapshot.config.presetId,requestedCycles:snapshot.config.cycles,completedCycles:this.completedCycles.get('standalone')??0};
         if(snapshot.config.kind==='hormesis'&&hormesisDetails(snapshot.config))result.hormesisPractice=hormesisDetails(snapshot.config);
         if (this.endReason) result.endReason = this.endReason;
@@ -200,7 +227,7 @@ export class DeterministicSessionEngine {
                 ...(block.kind === 'hormesis-round' ? { hormesisRound: { preparationBreaths: block.cycles, intervalSeconds: block.intervalSeconds, retentionTargetSeconds: block.retentionSeconds, recoveryCompleted: this.completedBlocks.has(block.id) } } : {}),
             }));
         }
-        this.state = deepFreeze({ ...this.state, status: outcome, remainingMs: 0, elapsedMs: Math.max(0, end - this.startTime), stagesCompleted: this.stagesCompleted, roundsCompleted: this.roundsCompleted, releaseAvailable: false, result });
+        this.state = deepFreeze({ ...this.state, ...(this.state.meditationPaused?{meditationPaused:false}:{}), status: outcome, remainingMs: 0, elapsedMs: Math.max(0, end - this.startTime), stagesCompleted: this.stagesCompleted, roundsCompleted: this.roundsCompleted, releaseAvailable: false, result });
         this.notify();
     }
     setVisible(visible: boolean) {

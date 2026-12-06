@@ -2,7 +2,7 @@ import {validRecoverySound,type RecoveryHoldSound} from './recovery-sound';
 import {validNarrationChoice,type PracticeNarrationChoice} from './practice-narration';
 import {validPracticeAudio,type PracticeAudio} from './practice-audio';
 import {HORMESIS_VERSION,hormesisOption} from './hormesis';
-import {acousticProgram} from '../meditation/acoustic-scenes';
+import {validateAcousticDuration} from '../meditation/acoustic-scenes';
 import { roundAnnouncementMs } from '../audio/voice-metadata';
 import {compileMusicalPractice,PRACTICE_GUIDANCE_VERSION} from '../audio/practice-guidance';
 import type { Routine } from '../types/domain';
@@ -117,8 +117,9 @@ export function validateConfig(config: PracticeConfig) {
     }
     if (config.kind === 'meditation') {
         if(config.directStart!==undefined&&typeof config.directStart!=='boolean')throw new Error('Invalid meditation entry setting.');
-        if (config.presetId !== 'meditation' || !Number.isInteger(config.durationSeconds) || config.durationSeconds < 60 || config.durationSeconds > 3600 || config.durationSeconds % 60 || !['defaults','silent','custom'].includes(config.audioPolicy)) throw new Error('Choose a meditation duration of 1–60 whole minutes and a supported sound policy.');
-        if (config.audioPolicy==='custom'){validateRecipe(config.sound);if(config.sound?.acoustic)acousticProgram(config.sound.acoustic,config.durationSeconds);}
+        const hasProgression=config.audioPolicy==='custom'&&config.sound?.acoustic?.version==='acoustic-environment.3';
+        if (config.presetId !== 'meditation' || !Number.isInteger(config.durationSeconds) || config.durationSeconds < 60 || config.durationSeconds > 3600 || (!hasProgression&&config.durationSeconds % 60) || !['defaults','silent','custom'].includes(config.audioPolicy)) throw new Error('Choose a meditation duration of 1–60 whole minutes or a valid Focus progression.');
+        if (config.audioPolicy==='custom'){validateRecipe(config.sound);if(config.sound?.acoustic)validateAcousticDuration(config.sound.acoustic,config.durationSeconds);}
         return;
     }
     if (config.kind === 'patterned') {
@@ -220,7 +221,7 @@ export function createSnapshot(config: PracticeConfig, id: string = crypto.rando
     if(copy.kind==='meditation'&&(copy.directStart||meditationSound?.environment?.blocks.standalone?.acoustic)&&stages[0]?.phase==='prepare-inhale')stages=stages.slice(3);
     if(meditationSound && !validSound(meditationSound))throw new Error('Invalid meditation sound profile');
     if(meditationSound?.environment) for(let i=0;i<stages.length;i++) if(stages[i].phase==='meditation') {
-        const recipe=meditationSound.environment.blocks[stages[i].blockId||'standalone'];validateRecipe(recipe);if(recipe.acoustic)acousticProgram(recipe.acoustic,stages[i].durationMs/1000);
+        const recipe=meditationSound.environment.blocks[stages[i].blockId||'standalone'];validateRecipe(recipe);if(recipe.acoustic)validateAcousticDuration(recipe.acoustic,stages[i].durationMs/1000);
         stages[i]={...stages[i],soundRecipe:structuredClone(recipe)};
     }
     if (!Number.isFinite(Date.parse(startedAt)))
