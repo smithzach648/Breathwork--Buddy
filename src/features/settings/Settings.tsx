@@ -1,3 +1,5 @@
+import {DeviceTransfer} from './DeviceTransfer';
+import {AndroidPrivacy} from './AndroidPrivacy';
 import {MeditationAudio} from '../meditation/Meditation';
 import {APP_RELEASE} from '../../shared/release';
 import {RecoverySoundPicker,PracticeSoundPreview} from '../practice/PracticeSoundPreview';
@@ -69,6 +71,8 @@ export function Settings({ runtime,theme, volumes, ready, saving, storageFailed,
     </section>
     {ready && <MediaSettings preferences={preferences} onChange={onPreferencesChange} controller={background} running={running}/>}
     <section className="panel"><h2>App version</h2><p>Breathward {APP_RELEASE.version} · <time dateTime={APP_RELEASE.date}>November 22, 2026</time></p><details><summary>What changed</summary><p>{APP_RELEASE.title}</p><ul>{APP_RELEASE.changes.map(change=><li key={change}>{change}</li>)}</ul></details></section>
+    <DeviceTransfer disabled={!ready||running||saving}/>
+    <AndroidPrivacy/>
     <section className="panel"><h2>On this device</h2>
       <p>{ready ? 'Preferences are saved locally.' : storageFailed ? 'Local storage is unavailable.' : 'Connecting to local storage…'}</p>
       <p>{legacy === 'present' ? 'Your legacy Breathwork Buddy data was found and remains untouched. Migration will be offered in a later phase.' : legacy === 'unavailable' ? 'Legacy data could not be checked in this browser.' : 'No legacy Breathwork Buddy data was detected on this origin.'}</p>

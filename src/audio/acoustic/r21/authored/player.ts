@@ -7,7 +7,7 @@ import { authoredResult, saveAuthoredEvaluation, type AuthoredResult, type Evalu
 import { independentMix, type MixLevels } from './mix-config';
 import { bindIndependent, independentBase, validateIndependent, type IndependentLaunch } from './independent';
 import { integratedApplicationBuild, integratedPreviewAvailable } from '../feature';
-import { holdElderCollection } from './offline-resources';
+import { bundledElder, holdElderCollection } from './offline-resources';
 import { getProgram } from '../registry';
 import { focusEntries, permitFocus } from '../../../../features/focus-practice/catalog';
 import type { FocusResult } from '../../../../features/focus-practice/history';
@@ -186,7 +186,8 @@ export class AuthoredPlayer {
                 if (this.session !== session) return;
                 session.preload = undefined;
                 if (integratedApplicationBuild && preloaded.missing.some(id => id === 'elder-manifest' || id.startsWith('bbw.elder.')))
-                    throw new Error('Some narration could not be prepared. Check the collection download and try again.');
+                    throw new Error(bundledElder ? 'Some narration could not be prepared. Reopen Breathward and try again.'
+                        : 'Some narration could not be prepared. Check the collection download and try again.');
                 session.orchestration = { version: preloaded.mix.version, selection: preloaded.mix.selection,
                     loadedAssets: [...new Set([...preloaded.mix.assets.map(asset => asset.id), ...preloaded.loadedElder.sort()])] };
                 this.update({ missingAssets: preloaded.missing, ...(revised ? {totalFrames:revised.descriptor.totalFrames,

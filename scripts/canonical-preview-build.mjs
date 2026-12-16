@@ -8,7 +8,8 @@ const titles = {
 };
 
 export function canonicalPreviewBuild(mode) {
-    const directory = mode === 'r21-integrated' && process.env.BBW_CANONICAL_AUDIO_DIR;
+    const android = mode === 'android';
+    const directory = (mode === 'r21-integrated' || android) && process.env.BBW_CANONICAL_AUDIO_DIR;
     const catalog = {};
     if (!directory) return { catalog, plugins: [] };
     const folder = resolve(directory);
@@ -30,7 +31,7 @@ export function canonicalPreviewBuild(mode) {
     return { catalog, plugins: [{
         name: 'private-canonical-audio',
         generateBundle() {
-            for (const { file, data } of files) this.emitFile({ type: 'asset', fileName: 'listen/' + file, source: data });
+            for (const { file, data } of files) if (!android) this.emitFile({ type: 'asset', fileName: 'listen/' + file, source: data });
         },
     }] };
 }

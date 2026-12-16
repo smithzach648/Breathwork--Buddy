@@ -1,6 +1,7 @@
 import { verifySealedLaunch } from '../launch';
 import { sha256Ascii, sha256NarrationManifest } from '../sha256';
-import { createCheckedRenderer, validateCheckpoint, type VerifiedLaunch } from '../vendor/runtime/checked_renderer.mjs';
+import { journeyRenderer } from './journey-renderer';
+import { validateCheckpoint, type VerifiedLaunch } from '../vendor/runtime/checked_renderer.mjs';
 import { authoredProcessor, verifyAuthoredScore } from './contract';
 import { AuthoredClock, type ClockNotice } from './clock';
 import type { AuthoredCommand, AuthoredEvent, DiagnosticCapture } from './protocol';
@@ -221,7 +222,7 @@ class AuthoredProcessor extends AudioWorkletProcessor {
                 { launch: timing.launch, independent, ...(revised ? { revised } : {}) }, sha256NarrationManifest) : undefined;
             if (this.initial !== 'verifying') return;
             const capture: DiagnosticCapture | undefined = qa ? message.capture : undefined;
-            const restore = (state?: import('../vendor/runtime/checked_renderer.mjs').RendererCheckpoint)=>createCheckedRenderer(verified,'integrated',state);
+            const restore = (state?: import('../vendor/runtime/checked_renderer.mjs').RendererCheckpoint)=>journeyRenderer(verified,state);
             const renderer = restore(capture?.checkpoint as Parameters<typeof restore>[0]);
             this.verified = verified;
             const baseStart = (capture?.checkpoint as {frame?:number}|undefined)?.frame ?? 0;

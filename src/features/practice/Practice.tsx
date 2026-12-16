@@ -46,10 +46,13 @@ export function Practice({ runtime, state, onDone, onRoutines, onMeditation, pre
     function changeNarration(mode:PracticeNarrationMode){setNarration(mode);onPreferencesChange?.({...preferences,practiceNarration:mode});}
     const [error, setError] = useState('');
     const session = state.session;
+    const quickReset = session.snapshot?.config.kind === 'routine' && session.snapshot.config.routine.id === 'quick-reset';
     const meditating = session.stage?.phase === 'meditation';
     const nextStage=session.snapshot?.stages[(session.snapshot?.stages.indexOf(session.stage!)??-1)+1];
     const enteringMeditation=session.stage?.phase==='block-transition'&&nextStage?.phase==='meditation';
-    const stageLabel=enteringMeditation?'Settle into the sound':session.stage?.label;
+    const stageLabel=quickReset && (enteringMeditation || meditating) ? 'Rest for a moment' :
+        quickReset && session.stage?.phase==='natural-settling' ? 'Breathe at your own pace' :
+            enteringMeditation?'Settle into the sound':session.stage?.label;
     const envelope=meditating&&!session.stage?.soundRecipe?.acoustic&&session.stage!.durationMs>=600000&&(session.stage?.soundRecipe?.mode??session.snapshot?.meditationSound?.mode)!=='off'&&session.snapshot?.meditationSound?signalProfile(session.stage!.durationMs/1000):undefined;
     const elapsed=meditating?(session.stage!.durationMs-session.remainingMs)/1000:0;
     const hormesis = preset.startsWith('hormesis');
@@ -69,29 +72,29 @@ export function Practice({ runtime, state, onDone, onRoutines, onMeditation, pre
     if (state.starting) return <><h1>Getting ready</h1><p role="status">Preparing your local audio before practice begins…</p><button onClick={() => runtime.cancelStart()}>Cancel start</button></>;
     if (session.status === 'running')
         return <>
-    <p className="eyebrow">YOUR PRACTICE</p><h1>{meditating ? 'Meditation' : 'Practice'}</h1>
+    {!quickReset&&<p className="eyebrow">YOUR PRACTICE</p>}<h1>{quickReset?'Quick reset':meditating ? 'Meditation' : 'Practice'}</h1>
     <section className="panel active-practice">
-      {(!meditating || session.snapshot!.config.kind === 'routine') && <p>{session.snapshot!.name}</p>}
-      {session.stage?.blockId && <p className="muted">Block {session.stage.blockIndex! + 1} · {session.stage.blockName}</p>}
+      {!quickReset&&(!meditating || session.snapshot!.config.kind === 'routine') && <p>{session.snapshot!.name}</p>}
+      {!quickReset&&session.stage?.blockId && <p className="muted">Block {session.stage.blockIndex! + 1} · {session.stage.blockName}</p>}
       {session.stage?.finalBreath&&<p className='eyebrow'>FINAL BREATH · ROUND {session.stage.round}</p>}
-      {!meditating&&<details><summary>Practice voice · {{full:'Full',brief:'Brief',off:'Off'}[narration]}</summary><PracticeNarrationControl value={narration} running disabled={!onPreferencesChange} onChange={changeNarration}/></details>}
+      {!meditating&&!quickReset&&<details><summary>Practice voice · {{full:'Full',brief:'Brief',off:'Off'}[narration]}</summary><PracticeNarrationControl value={narration} running disabled={!onPreferencesChange} onChange={changeNarration}/></details>}
       {session.stage?.introClipId&&<p className='suite-prompt'>{PRACTICE_NARRATION[session.stage.introClipId]?.script}</p>}
-      <p className={meditating ? 'stage-title sr-only' : 'stage-title'}>{stageLabel}</p>
+      <p className={meditating&&!quickReset ? 'stage-title sr-only' : 'stage-title'}>{stageLabel}</p>
       {!enteringMeditation&&(!meditating || preferences.meditation.showTimer) && <p className="stage-time" role="timer" aria-live="off" aria-label="Stage time remaining">{formatDuration(session.remainingMs / 1000)}</p>}
-      <p className={meditating ? 'sr-only' : undefined} role="status" aria-live="polite" aria-atomic="true">{stageLabel}{(session.snapshot!.config.kind === 'hormesis' || session.snapshot!.config.kind === 'hormesis-round' || session.stage!.blockKind === 'hormesis' || session.stage!.blockKind === 'hormesis-round') && session.stage!.round > 0 && session.stage!.phase !== 'round-announcement' ? ` · Round ${session.stage!.round} of ${session.stage!.totalRounds}` : ''}</p>
+      <p className={meditating||quickReset ? 'sr-only' : undefined} role="status" aria-live="polite" aria-atomic="true">{stageLabel}{(session.snapshot!.config.kind === 'hormesis' || session.snapshot!.config.kind === 'hormesis-round' || session.stage!.blockKind === 'hormesis' || session.stage!.blockKind === 'hormesis-round') && session.stage!.round > 0 && session.stage!.phase !== 'round-announcement' ? ` · Round ${session.stage!.round} of ${session.stage!.totalRounds}` : ''}</p>
       {(['inhale','hold-in','exhale','hold-out','pre-retention-exhale'].includes(session.stage!.phase)) && <p className="muted">{(session.snapshot!.config.kind === 'hormesis' || session.snapshot!.config.kind === 'hormesis-round' || session.stage!.blockKind === 'hormesis' || session.stage!.blockKind === 'hormesis-round') ? 'Breath' : 'Cycle'} {session.stage!.cycle} of {session.stage!.totalCycles}</p>}
-      {meditating && onPreferencesChange && <button onClick={() => onPreferencesChange({...preferences,meditation:{...preferences.meditation,showTimer:!preferences.meditation.showTimer}})}>{preferences.meditation.showTimer ? 'Hide timer' : 'Show timer'}</button>}
+      {meditating && onPreferencesChange && !quickReset && <button onClick={() => onPreferencesChange({...preferences,meditation:{...preferences.meditation,showTimer:!preferences.meditation.showTimer}})}>{preferences.meditation.showTimer ? 'Hide timer' : 'Show timer'}</button>}
       {envelope&&session.stage?.meditationPolicy!=='silent'&&<p className="muted">{elapsed<envelope.entry?'Entry':elapsed<envelope.entry+envelope.steady?'Steady':'Return'}</p>}
       {meditating && !session.stage?.soundRecipe?.acoustic && session.stage!.durationMs<600000 && (session.stage?.soundRecipe?.mode??session.snapshot?.meditationSound?.mode)!=='off' && session.snapshot?.meditationSound && session.stage!.meditationPolicy!=='silent' && <p className="notice">This short block uses masking and selected audio only. Binaural sessions need at least 10 minutes; your selected mode stays saved.</p>}
       <div className="practice-actions">
         {narration==='full'&&session.stage?.holdGuidance&&session.stage.phase==='retention'&&session.stage.durationMs-session.remainingMs>=20000&&session.stage.durationMs-session.remainingMs<42000&&<p className='suite-prompt'>{PRACTICE_NARRATION['practice.hold.soften.1'].script}</p>}
       {session.releaseAvailable && <button className="primary" onClick={() => runtime.engine.releaseRetention()}>Release retention</button>}
         {meditating&&<button onClick={()=>session.meditationPaused?void runtime.resumeMeditation():runtime.engine.pauseMeditation()}>{session.meditationPaused?'Resume':'Pause'}</button>}
-        <button onClick={() => runtime.engine.stop(meditating ? 'ended-early' : undefined)}>{meditating ? 'End Early' : 'Stop practice'}</button>
+        <button onClick={() => runtime.engine.stop(meditating ? 'ended-early' : undefined)}>{quickReset?'Stop reset':meditating ? 'End Early' : 'Stop practice'}</button>
       </div>
       {session.stage?.blockKind === 'hormesis-round' && <details><summary>Comfort and early Release</summary><p className="muted">The retention target is optional. Release whenever you wish and recover comfortably. Rapid breathing or retention can cause dizziness or fainting: practice seated or lying down, never in water, while driving, or where fainting could cause injury. Stop for dizziness, chest symptoms or significant discomfort.</p></details>}
       {!meditating && <p className="muted">Elapsed {formatDuration(session.elapsedMs / 1000)}</p>}
-      {meditating && session.stage?.meditationPolicy === 'silent' ? <p className="muted">Silent environment</p> : meditating && onPreferencesChange ? <MeditationAudio preferences={preferences} onChange={onPreferencesChange} runtime={runtime} running/> : <BackgroundControls controller={runtime.background}/>}
+      {!quickReset&&(meditating && session.stage?.meditationPolicy === 'silent' ? <p className="muted">Silent environment</p> : meditating && onPreferencesChange ? <MeditationAudio preferences={preferences} onChange={onPreferencesChange} runtime={runtime} running/> : <BackgroundControls controller={runtime.background}/>)}
       {session.snapshot!.config.kind === 'patterned' && runtime.background?.getMode() === 'retention' && <p className="muted">Retention-only background is unavailable for this practice. Choose Entire practice in Settings to hear background audio.</p>}
       {state.audio.acoustic?.error&&<p role="status" className="notice">{state.audio.acoustic.error}</p>}
       {state.audio.failures.length > 0 && <p className="muted">Some audio is unavailable. Practice timing continues normally.</p>}

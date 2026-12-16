@@ -166,7 +166,7 @@ export class JourneyAudio {
     this.buses = { environment, duck, notes, bowl, voice };
     if (this.wave && this.workletReady) {
       try {
-        const node = this.makeNode(context, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', processorOptions: { program: config.sound, wave: this.wave, origin, mix:this.currentLayerMix() } });
+        const node = this.makeNode(context, { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit', processorOptions: { program: config.sound, journey: true, wave: this.wave, origin, mix:this.currentLayerMix() } });
         this.node = node; node.connect(environment);
         node.port.onmessage = event => {
           if (event.data.capture && this.capturePending) { const pending = this.capturePending; this.capturePending = undefined; clearTimeout(pending.timer); pending.resolve({ ...event.data, sampleRate: context.sampleRate }); }

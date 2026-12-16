@@ -94,7 +94,7 @@ function sine(cycles) {
     return Math.sin(tau * (cycles - Math.floor(cycles)));
 }
 
-export function createRenderer(program, mode = "integrated", checkpoint = null) {
+export function createRenderer(program, mode = "integrated", checkpoint = null, carrierScale = 1) {
     if (!["integrated", "uncoupled"].includes(mode)) throw new RangeError("Unsupported mode");
     if (checkpoint && checkpoint.blend_mode !== mode) throw new RangeError("Checkpoint mode differs");
     const integrated = mode === "integrated";
@@ -148,9 +148,10 @@ export function createRenderer(program, mode = "integrated", checkpoint = null) 
             const lfo = sine(rate(pos, true));
             const gain = integrated ? Math.pow(10, lfo * motion(pos) / 40) : 1;
             const trim = trimLevel(pos);
+            const toneGain = gain * carrierScale;
             if (toneOnly) {
-                left[i] = l * gain * trim;
-                right[i] = r * gain * trim;
+                left[i] = l * toneGain * trim;
+                right[i] = r * toneGain * trim;
                 continue;
             }
             const cut = maskCut(pos) * (1 + lfo * cutoffFraction(pos));
@@ -160,8 +161,8 @@ export function createRenderer(program, mode = "integrated", checkpoint = null) 
             const mid = oneNoise(pos, 0, cut, center, amount) * Math.sqrt((1 + rho) * 0.5);
             const side = oneNoise(pos, 1, cut, center, amount) * Math.sqrt((1 - rho) * 0.5);
             const noiseGain = maskLevel(pos) * gain;
-            left[i] = (l * gain + (mid + side) * noiseGain) * trim;
-            right[i] = (r * gain + (mid - side) * noiseGain) * trim;
+            left[i] = (l * toneGain + (mid + side) * noiseGain) * trim;
+            right[i] = (r * toneGain + (mid - side) * noiseGain) * trim;
         }
     };
     // Transport calls this only after rendering has frozen. Normal DSP never copies history.

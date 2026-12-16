@@ -3,3 +3,4 @@ dist/
 *.local
 
 /qa/
+/dist-android/

@@ -146,6 +146,17 @@ export class PracticeRuntime {
         if(comparable(p)!==comparable(this.preferences)||p.background.source!==this.preferences.background.source)this.stopNoisePreview();
         this.preferences=structuredClone(p);this.audio.setPreferences(p);this.media(()=>this.background?.setPreferences(p));this.media(()=>this.noise?.setPreferences(p));this.media(()=>this.binaural?.setPreferences(p));
     }
+    interruptForAndroid() {
+        this.stopNoisePreview();
+        if(this.state.starting)this.cancelStart();
+        const authored=this.state.audio.authored?.status;
+        if(authored==='preparing'||authored==='ready')this.audio.stopAuthored?.();
+        if(authored==='playing'||authored==='resuming')this.audio.pauseAuthored?.();
+        const session=this.engine.getState();
+        if(session.status!=='running')return;
+        if(session.stage?.phase==='meditation')this.engine.pauseMeditation();
+        else this.engine.stop();
+    }
     visibilityChanged(visible: boolean) { if (!visible) { this.audio.interruptIntegratedPreview?.(); this.stopNoisePreview(); } if (!visible && this.state.starting) this.cancelStart(); this.media(()=>this.noise?.visibilityChanged(visible));this.media(()=>this.binaural?.visibilityChanged(visible)); this.audio.resynchronize(); this.engine.setVisible(visible); this.media(() => this.background?.visibilityChanged(visible)); this.wake.visibilityChanged(); }
     stopNoisePreview() { this.audio.stopIntegratedPreview?.(true);++this.previewGeneration;this.audio.stopPracticeTonePreview?.();this.audio.stopNarrationPreview?.();this.audio.stopAcousticPreview?.();this.audio.stopSignalPreview?.();if(this.previewTimer)clearTimeout(this.previewTimer);this.previewTimer=undefined;this.media(()=>this.noise?.stopPreview());this.media(()=>this.binaural?.stopPreview());this.media(()=>{if(this.background?.getState().preview)this.background.stop();});this.media(()=>this.noise?.setPreferences(this.preferences));this.media(()=>this.binaural?.setPreferences(this.preferences));this.media(()=>this.background?.setPreferences(this.preferences)); }
     startIntegratedPreview(programId: string) {

@@ -10,7 +10,11 @@ const verifiedManifestPins = {
 };
 
 export function elderPreviewBuild(mode) {
-    const integrated = mode === 'r21-integrated';
+    const android = mode === 'android';
+    const delivery = android ? (process.env.BBW_ANDROID_ELDER_DELIVERY ?? 'bundled') : undefined;
+    if (android && delivery !== 'bundled' && delivery !== 'download')
+        throw new Error('BBW_ANDROID_ELDER_DELIVERY must be bundled or download.');
+    const integrated = mode === 'r21-integrated' || android;
     const requested = (mode === 'r21-preview' || mode === 'r21-qa' || integrated) && process.env.BBW_ELDER_PREVIEW_DIR;
     if (integrated && !requested) throw new Error('The private integrated build requires its qualified Elder pack.');
     if (!requested) return { pin: '', combined: false, plugins:[], globs:[] };
@@ -50,11 +54,12 @@ export function elderPreviewBuild(mode) {
     const folder = 'elder-preview/' + pack.version + '/';
     const preflight = revised || (combined && process.env.BBW_ARRIVAL_PREFLIGHT === '1');
     const inventory = integrated ? collectionInventory(pack, pin, folder, manifest.length) : undefined;
+    if (delivery === 'bundled') inventory.bundled = true;
     return { pin, combined: combined || revised, ...(preflight?{preflight:true}:{}), ...(revised?{revised:true}:{}),
         ...(inventory ? { inventory } : {}), globs: integrated ? [] : [folder + '*.{flac,json}'], plugins: [{
         name: 'elder-preview-assets',
         generateBundle() {
-            for (const file of files) this.emitFile({ type: 'asset', fileName: folder + file.name, source: file.data });
+            for (const file of files) if (delivery !== 'download' || file.name === 'manifest.json') this.emitFile({ type: 'asset', fileName: folder + file.name, source: file.data });
         },
     }] };
 }

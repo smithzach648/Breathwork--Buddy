@@ -1,3 +1,4 @@
+import { carrierTrim } from '../carrier-trim';
 import { createRenderer } from './kernel.mjs';
 import { timerCheckpoint, timerProcessor, timerProgram } from './timer-program';
 import type { R21SceneId } from '../../../meditation/acoustic-scenes';
@@ -104,7 +105,7 @@ class TimerSoundscape extends AudioWorkletProcessor {
         const gateStep=(this.paused?-1:1)/gateFrames();
         for(let i=0;i<length;i++){
             const at=currentFrame+prefix+i,pos=this.pos+i,u=i/Math.max(1,length-1);
-            const warm=a.warm+(b.warm-a.warm)*u,binaural=a.binaural+(b.binaural-a.binaural)*u;
+            const warm=a.warm+(b.warm-a.warm)*u,binaural=(a.binaural+(b.binaural-a.binaural)*u)*carrierTrim;
             this.gate=clamp(this.gate+gateStep);
             const deClick=this.rebuiltAt===undefined?1:smooth((pos-this.rebuiltAt)/Math.round(sampleRate*.05));
             const fade=smooth(pos/this.entry)*smooth((this.program.frames-pos-1)/this.exit)*deClick*this.gate*

@@ -1,3 +1,4 @@
+import {androidDevice,isAndroidApp} from '../platform/android';
 import {SessionSoundControls} from '../features/settings/SessionSoundControls';
 import {RoutineDesigner} from '../features/routines/RoutineDesigner';
 import type {RoutineTemplateId} from '../routines/templates';
@@ -17,6 +18,8 @@ import type { Preferences } from '../settings/preferences';
 import { Routines } from '../features/routines/Routines';
 import { routineRepository } from '../routines/repository';
 import { Meditation } from '../features/meditation/Meditation';
+import { MeditationChoices, type MeditationSurface } from '../features/meditation/MeditationChoices';
+import { QuickReset } from '../features/reset/QuickReset';
 import type { PracticeConfig } from '../session/config';
 import { Meditate } from '../features/meditation-suite/Meditate';
 import { IntegratedPreview } from '../features/meditation-suite/IntegratedPreview';
@@ -37,7 +40,7 @@ import { elderCombinedPreview } from '../audio/acoustic/r21/authored/elder-pack'
 import { OfflineResources } from '../features/focus-practice/CollectionResources';
 import type { Collection } from '../audio/acoustic/r21/authored/independent';
 import type { FocusResult } from '../features/focus-practice/history';
-import { focusEntries } from '../features/focus-practice/catalog';
+import { discoverFocus, localFocusFlags, focusEntries } from '../features/focus-practice/catalog';
 import { livingEntries } from '../features/living-substrate/catalog';
 const focusNavigationNotice = elderCombinedPreview ? 'Stop the active journey before leaving this page.' : 'Stop Focus Practice before leaving this page.';
 export function App({ runtime: providedRuntime }: {
@@ -52,12 +55,14 @@ export function App({ runtime: providedRuntime }: {
     const [library,setLibrary]=useState(readLibrary),[category,setCategory]=useState<Category>('all');
     const [selectedPreset,setSelectedPreset]=useState<PatternId|'hormesis-foundation'|'hormesis-advanced'>('box');
     const [selectedJourney,setSelectedJourney]=useState<JourneyId>();
-    const [meditationSurface,setMeditationSurface]=useState<'independent'|Collection>('independent');
+    const [meditationSurface,setMeditationSurface]=useState<MeditationSurface>();
+    const [timerFromLegacy,setTimerFromLegacy]=useState(false);
     const [authoredOpen,setAuthoredOpen]=useState<{ id: string; result?: FocusResult }>();
     const [meditationVersion,setMeditationVersion]=useState(0);
     const [reflectTab,setReflectTab]=useState<'journal'|'history'>(()=>location.hash==='#history'?'history':'journal');
     const [reflection,setReflection]=useState<ReflectionRequest>();
     const navigationVersion=useRef(0);
+    const androidBack=useRef<()=>void>(()=>{});
     const settingsReturn=useRef<Page>('Home');
     const reflectionToken=useRef(0);
     const [prefs, setPrefs] = useState(defaultPreferences);
@@ -89,7 +94,11 @@ export function App({ runtime: providedRuntime }: {
         return () => { live = false; };
     }, [runtime]);
     useEffect(() => {
-        const visible = () => runtime.visibilityChanged(document.visibilityState === 'visible');
+        const visible = () => {
+            const visible = document.visibilityState === 'visible';
+            if(isAndroidApp&&!visible) runtime.interruptForAndroid();
+            runtime.visibilityChanged(visible);
+        };
         document.addEventListener('visibilitychange', visible);
         visible();
         return () => { document.removeEventListener('visibilitychange', visible); runtime.audio.leaveAuthored?.(); runtime.audio.stopIntegratedPreview?.(true); runtime.cancelStart(); runtime.engine.stop(); runtime.background?.dispose(); runtime.noise?.dispose(); runtime.binaural?.dispose(); };
@@ -158,24 +167,27 @@ export function App({ runtime: providedRuntime }: {
         try { await runtime.start({ kind: 'routine', routine,guidanceProfile:'soft-felt-marshall.1' }); }
         catch (error) { setError(error instanceof Error ? error.message : 'Routine could not start.'); throw error; }
     }
-    function openMeditation() { navigate('Meditation'); }
+    function openMeditation() { setTimerFromLegacy(false); navigate('Meditation'); }
     function startMeditation(config:PracticeConfig) { navigate('Meditation'); try { const starting=runtime.start(config); void starting?.catch(error=>setError(error instanceof Error?error.message:'Meditation could not start.')); } catch(error) {setError(error instanceof Error?error.message:'Meditation could not start.');} }
     function updateLibrary(next:LibraryState){try{saveLibrary(next);setLibrary(next);}catch{setError('Your saved practices could not be updated on this device. Please try again.');}}
     function favorite(id:string){updateLibrary({...library,favorites:library.favorites.includes(id)?library.favorites.filter(v=>v!==id):[...library.favorites,id]});}
     function chooseCategory(next:Category){setCategory(next);navigate('Practices');}
-    function openMeditationLibrary() {
+    function openMeditationChoices() {
         navigate('Meditate');
-        setSelectedJourney(undefined);
-        if (!authoredActive(runtime.getState().audio.authored)) chooseMeditationSurface('independent');
+        chooseMeditationSurface(undefined);
     }
-    function chooseMeditationSurface(next: 'independent'|Collection, reopen?: { id:string; result?: FocusResult }) {
+    function chooseMeditationSurface(next?: MeditationSurface, reopen?: { id:string; result?: FocusResult }) {
         const current=runtime.getState().audio.authored;
         if (authoredActive(current) || current?.savePending) return;
+        if (runtime.getState().session.result) runtime.engine.reset();
         runtime.stopNoisePreview();
         runtime.audio.stopNarrationPreview?.();
+        setSelectedJourney(undefined);
         setMeditationSurface(next);
         setAuthoredOpen(reopen);
         setMeditationVersion(value=>value+1);
+        document.getElementById('content')?.focus();
+        window.scrollTo({ top: 0, behavior: 'instant' });
     }
     function openAuthored(collection:Collection, id:string, result?:FocusResult) {
         navigate('Meditate');
@@ -186,8 +198,8 @@ export function App({ runtime: providedRuntime }: {
         runtime.engine.reset();updateLibrary({...library,last:card.id});
         if(card.preset){setSelectedPreset(card.preset);navigate('Practice');}
         else if(card.template){openDesigner(card.template);}
-        else if(card.journey){setSelectedJourney(card.journey);navigate('Meditate');if(integratedApplicationAvailable)chooseMeditationSurface('independent');}
-        else if(card.scene){saveSettings({...latestPrefs.current,meditation:{...latestPrefs.current.meditation,acousticScene:card.scene}});navigate('Meditation');}
+        else if(card.journey){navigate('Meditate');if(integratedApplicationAvailable)chooseMeditationSurface('legacy');setSelectedJourney(card.journey);}
+        else if(card.scene){saveSettings({...latestPrefs.current,meditation:{...latestPrefs.current.meditation,acousticScene:card.scene}});openMeditation();}
     }
     function openDesigner(template?:RoutineTemplateId){setSelectedTemplate(template);navigate('Practices');setCategory('routine');setDesignerOpen(true);}
     async function startDesigned(config:PracticeConfig){const version=navigationVersion.current;await runtime.start(config);if(navigationVersion.current===version)navigate('Practice');}
@@ -195,12 +207,37 @@ export function App({ runtime: providedRuntime }: {
     const activePage:Page=practiceState.session.snapshot?.config.kind==='meditation-journey'?'Meditate':practiceState.session.snapshot?.config.kind==='meditation'?'Meditation':'Practice';
     const active=practiceState.starting||practiceState.session.status==='running';
     const showMini=active&&page!==activePage&&!(page==='Practice'&&activePage==='Meditate');
+    androidBack.current=()=>{
+        const dialog=document.querySelector<HTMLDialogElement>('dialog[open]');
+        if(dialog){dialog.close();return;}
+        if(authoredActive(runtime.getState().audio.authored))return;
+        if(active){if(page!==activePage)navigate(activePage);return;}
+        if(page==='Settings'){navigate(settingsReturn.current);return;}
+        if(routinesOpen||builderOpen){navigate('Saved');return;}
+        if(designerOpen){navigate('Practices');return;}
+        if(authoredOpen){runtime.audio.leaveAuthored?.();setAuthoredOpen(undefined);return;}
+        if(page==='Meditation'&&timerFromLegacy){runtime.engine.reset();navigate('Meditate');return;}
+        if(page==='Meditate'&&meditationSurface){chooseMeditationSurface(undefined);return;}
+        if(page==='Home'){void androidDevice.minimize().catch(()=>{});return;}
+        navigate('Home');
+    };
+    useEffect(()=>{
+        if(!isAndroidApp)return;
+        const back=androidDevice.addListener('back',()=>androidBack.current());
+        const interruption=androidDevice.addListener('interruption',()=>runtime.interruptForAndroid());
+        return ()=>{void back.then(listener=>listener.remove()).catch(()=>{});void interruption.then(listener=>listener.remove()).catch(()=>{});};
+    },[runtime]);
+    const nativeAudioActive=active&&!practiceState.session.meditationPaused ||
+        ['preparing','ready','playing','resuming'].includes(practiceState.audio.authored?.status??'');
+    useEffect(()=>{
+        if(isAndroidApp)void androidDevice.setPlaybackActive({active:nativeAudioActive}).catch(()=>runtime.interruptForAndroid());
+    },[nativeAudioActive,runtime]);
     const reflectPage=['Reflect','Journal','History'].includes(page);
     const focusActive = integratedPreviewAvailable && practiceState.audio.authored?.scope &&
         authoredActive(practiceState.audio.authored);
-    const authoredVisible = !integratedApplicationAvailable || meditationSurface!=='independent';
-    const ordinaryMeditationVisible = !integratedApplicationAvailable || meditationSurface==='independent' ||
-        (active && activePage==='Meditate');
+    const productCollection = meditationSurface === 'legacy' ? undefined : meditationSurface;
+    const authoredVisible = !integratedApplicationAvailable || productCollection !== undefined;
+    const ordinaryMeditationVisible = !integratedApplicationAvailable || meditationSurface==='legacy' || activePage==='Meditate' && active;
     const authoredFavorites = integratedApplicationAvailable ? [...focusEntries,...livingEntries]
         .filter(entry=>library.favorites.includes('authored:'+entry.id)) : [];
     return <div className="shell app-shell">
@@ -212,28 +249,35 @@ export function App({ runtime: providedRuntime }: {
       {needRefresh && <div className="notice" role="status">{practiceState.starting || practiceState.session.status === 'running' ? 'An update is ready. Finish or stop your practice to update.' : authoredActive(practiceState.audio.authored) || practiceState.audio.authored?.savePending ? (integratedPreviewAvailable && practiceState.audio.authored?.scope ? (elderCombinedPreview ? 'An update is ready. Finish or stop your journey to update.' : 'An update is ready. Finish or stop Focus Practice to update.') : 'An update is ready. Finish or stop the authored evaluation to update.') : previewActive(practiceState.audio.integratedPreview) ? 'An update is ready. Stop the preview to update.' : <>A new version is ready. <button onClick={() => void update()}>Update app</button></>}</div>}
       {designerOpen?<RoutineDesigner key={selectedTemplate??'custom'} template={selectedTemplate} runtime={runtime} preferences={prefs} onPreferencesChange={saveSettings} onBack={()=>{navigate('Practices');setCategory('routine');}} onSaved={()=>navigate('Saved')} onStart={startDesigned}/>:builderOpen?<SimpleRoutineBuilder preferences={prefs} onSaved={()=>navigate('Saved')} onBack={()=>navigate('Saved')}/>:routinesOpen ? <Routines preferences={prefs} runtime={runtime} onStart={startRoutine} onBack={() => navigate('Saved')} /> : <>
       {page === 'Home' && <Home last={library.last} onOpen={openCard} onCategory={chooseCategory} onWrite={()=>writeReflection()}
-        onMeditate={integratedApplicationAvailable?openMeditationLibrary:undefined}/>}
+        onMeditate={integratedApplicationAvailable?openMeditationChoices:undefined} onReset={()=>navigate(active?activePage:'Reset')}/>}
       {page==='Practices'&&<PracticeLibrary category={category} onCategory={setCategory} favorites={library.favorites} onFavorite={favorite} onOpen={openCard} onBuild={()=>openDesigner()}
-        onMeditate={integratedApplicationAvailable?openMeditationLibrary:undefined}/>}
+        onMeditate={integratedApplicationAvailable?openMeditationChoices:undefined}/>}
+      {page==='Reset'&&<QuickReset preferences={prefs} disabled={!ready||active} onBack={()=>navigate('Home')}
+        onStart={startDesigned}/>}
       {page==='Saved'&&<><PracticeLibrary saved category="all" onCategory={setCategory} favorites={library.favorites} onFavorite={favorite} onOpen={openCard} onBuild={()=>openDesigner()}/><QuickRoutines onOpen={()=>setRoutinesOpen(true)} onStart={startRoutine}/>
         {!!authoredFavorites.length && <section aria-label="Favorite authored journeys"><h2>Saved journeys</h2><ul className="history-list">
             {authoredFavorites.map(entry=><li className="panel" key={entry.id}><h3>{entry.title}</h3>
                 <button onClick={()=>openAuthored(entry.id.startsWith('living-substrate.')?'living-substrate':'focus-practice',entry.id)}>Choose {entry.title}</button>
                 <button className="text-button" onClick={()=>favorite('authored:'+entry.id)}>Unsave {entry.title}</button>
             </li>)}</ul></section>}</>}
-      {['Practice','Meditate','Meditation'].includes(page)&&!active&&!practiceState.session.result&&<button className="back" onClick={()=>navigate('Practices')}><Icon name="back" size={16}/>All practices</button>}
-      {integratedApplicationAvailable && page==='Meditate' && !active && !focusActive && <section className="meditation-choices" aria-labelledby="meditation-library">
-        <h1 id="meditation-library">Meditation</h1>
-        <nav className="segmented" aria-label="Meditation options">
-            {([['independent','Independent practice'],['focus-practice','Focus Practice'],['living-substrate','Living Substrate']] as const).map(([id,label])=>
-                <button key={id} aria-pressed={meditationSurface===id} disabled={practiceState.audio.authored?.savePending}
-                    onClick={()=>chooseMeditationSurface(id)}>{label}</button>)}
-        </nav>
-        {meditationSurface==='independent' && <button className="text-button" onClick={openMeditation}>Open meditation timer</button>}
-      </section>}
+      {['Practice','Meditate','Meditation'].includes(page)&&!active&&!practiceState.session.result&&
+        !(integratedApplicationAvailable&&page==='Meditate'&&meditationSurface)&&
+        <button className="back" onClick={()=>navigate(page==='Meditation'&&timerFromLegacy?'Meditate':'Practices')}>
+            <Icon name="back" size={16}/>{page==='Meditation'&&timerFromLegacy?'Legacy journeys':'All practices'}
+        </button>}
+      {integratedApplicationAvailable && page==='Meditate' && !active && !focusActive &&
+        <MeditationChoices focus={discoverFocus(localFocusFlags)} living={livingEntries} onJourney={openAuthored}
+            onLegacy={id=>{chooseMeditationSurface('legacy');setSelectedJourney(id);}}
+            section={meditationSurface} onChoose={chooseMeditationSurface} onBack={()=>chooseMeditationSurface(undefined)}
+            disabled={practiceState.audio.authored?.savePending}/>}
+      {integratedApplicationAvailable && page==='Meditate' && meditationSurface==='legacy' && !active &&
+        !(activePage==='Meditate'&&practiceState.session.result) &&
+        <section className="legacy-meditation-heading"><h1>Legacy</h1>
+            <button onClick={()=>{setTimerFromLegacy(true);navigate('Meditation');}}>Meditation timer</button>
+        </section>}
       {integratedPreviewAvailable && authoredVisible && (focusVisible || elderCombinedPreview) && page === 'Meditate' && ready && !active && practiceState.audio.authored &&
         <FocusPractice key={integratedApplicationAvailable?meditationVersion:undefined} runtime={runtime} state={practiceState.audio.authored} blocked={previewActive(practiceState.audio.integratedPreview)}
-            {...(integratedApplicationAvailable && meditationSurface!=='independent' ? { productCollection: meditationSurface, reopen: authoredOpen,
+            {...(integratedApplicationAvailable && productCollection ? { productCollection, reopen: authoredOpen,
                 onReflect: writeReflection, favorites: library.favorites, onFavorite: favorite } : {})}
             {...(elderCombinedPreview ? { master: { value: prefs.volumes.master,
                 change: (value: number) => saveSettings({ ...latestPrefs.current, volumes: { ...latestPrefs.current.volumes, master: value } }) } } : {})} />}

@@ -4,9 +4,9 @@ import { loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { elderPreviewBuild } from './scripts/elder-preview-build.mjs';
 import { canonicalPreviewBuild } from './scripts/canonical-preview-build.mjs';
-const base = '/Breathwork--Buddy/';
-
 export default defineConfig(({ mode }) => {
+  const android = mode === 'android';
+  const base = android ? '/' : '/Breathwork--Buddy/';
   const elder = elderPreviewBuild(mode);
   const canonical = canonicalPreviewBuild(mode);
   const httpsOrigin = mode === 'r21-integrated'
@@ -19,7 +19,9 @@ export default defineConfig(({ mode }) => {
     if (!elder.pin || Object.keys(canonical.catalog).length !== 2)
       throw new Error('The integrated delivery build requires the qualified narration pack and both standalone editions.');
   }
-  const authoredBuild = mode === 'r21-preview' || mode === 'r21-qa' || mode === 'r21-integrated';
+  if (android && (!elder.pin || Object.keys(canonical.catalog).length !== 2))
+    throw new Error('Android requires the verified Elder inventory and both standalone editions.');
+  const authoredBuild = android || mode === 'r21-preview' || mode === 'r21-qa' || mode === 'r21-integrated';
   return {
   define: {
     __INTEGRATED_HTTPS_ORIGIN__: JSON.stringify(httpsOrigin),
@@ -58,7 +60,14 @@ export default defineConfig(({ mode }) => {
         return 'throw new Error("Integrated audio is unavailable in this build.");';
       },
     },
-    VitePWA({
+    android ? {
+      name: 'breathward-android-shell',
+      resolveId(id) { if (id === 'virtual:pwa-register/react') return '\0breathward-android-updates'; },
+      load(id) {
+        if (id === '\0breathward-android-updates')
+          return 'export function useRegisterSW(){return {needRefresh:[false],offlineReady:[false],updateServiceWorker:async()=>{}}}';
+      },
+    } : VitePWA({
       scope: base,
       registerType: 'prompt',
       includeManifestIcons: false,

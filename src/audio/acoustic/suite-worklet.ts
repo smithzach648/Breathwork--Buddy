@@ -1,3 +1,4 @@
+import { carrierTrim } from './carrier-trim';
 import { JourneySynth, type Journey } from './journey';
 import type { LayerMix } from './dsp';
 declare const sampleRate: number;
@@ -16,17 +17,19 @@ class SuiteProcessor extends AudioWorkletProcessor {
   smoothEntry=false;
   returnSeconds=180;
   capture?: { left: Float32Array; right: Float32Array; first: number; written: number };
-  constructor(options: { processorOptions: { program: Journey; wave: Float32Array; origin: number; mix?:LayerMix;fades?:{entrySeconds:number;returnSeconds:number;smoothEntry?:boolean} } }) {
+  constructor(options: { processorOptions: { program: Journey; journey?: boolean; wave: Float32Array; origin: number; mix?:LayerMix;fades?:{entrySeconds:number;returnSeconds:number;smoothEntry?:boolean} } }) {
     super();
     const p = options.processorOptions;
     if(p.fades){if(!Number.isFinite(p.fades.entrySeconds)||p.fades.entrySeconds<.05||p.fades.entrySeconds>120||!Number.isFinite(p.fades.returnSeconds)||p.fades.returnSeconds<.05||p.fades.returnSeconds>180)throw new Error('Invalid sound fade.');this.smoothEntry=p.fades.smoothEntry===true;this.entrySeconds=p.fades.entrySeconds;this.returnSeconds=p.fades.returnSeconds;}
     if(p.mix&&(!Number.isFinite(p.mix.warm)||p.mix.warm<0||p.mix.warm>3||!Number.isFinite(p.mix.binaural)||p.mix.binaural<0||p.mix.binaural>4))throw new Error('Invalid listener layer gains');
-    this.mix=p.mix;
+    // Keep non-journey environments and live controls on their original input scale.
+    const playbackMix = ({warm, binaural}: LayerMix) => ({warm, binaural: binaural * (p.journey ? carrierTrim : 1)});
+    this.mix=p.journey ? playbackMix(p.mix ?? {warm:1,binaural:1}) : p.mix;
     this.origin = p.origin * sampleRate;
     this.synth = new JourneySynth(p.program, { sampleRate, startSeconds: 0, durationSeconds: p.program.timeline.durationSeconds, selection: 'combined', fade: false }, p.wave);
     this.port.onmessage = event => {
       if (event.data === 'stop') this.stopped = currentFrame;
-      else if(event.data?.mix){const m=event.data.mix;if(Number.isFinite(m.warm)&&m.warm>=0&&m.warm<=3&&Number.isFinite(m.binaural)&&m.binaural>=0&&m.binaural<=4)this.mixRamp={from:this.mixAt(currentFrame),to:{warm:m.warm,binaural:m.binaural},start:currentFrame,end:currentFrame+Math.round(sampleRate*.05)};}
+      else if(event.data?.mix){const m=event.data.mix;if(Number.isFinite(m.warm)&&m.warm>=0&&m.warm<=3&&Number.isFinite(m.binaural)&&m.binaural>=0&&m.binaural<=4)this.mixRamp={from:this.mixAt(currentFrame),to:playbackMix(m),start:currentFrame,end:currentFrame+Math.round(sampleRate*.05)};}
       else if (Number.isInteger(event.data?.captureFrames) && event.data.captureFrames > 0 && event.data.captureFrames <= 2 * sampleRate) this.capture = { left: new Float32Array(event.data.captureFrames), right: new Float32Array(event.data.captureFrames), first: Math.round(currentFrame - this.origin), written: 0 };
     };
   }

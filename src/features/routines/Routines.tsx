@@ -1,3 +1,4 @@
+import {chooseAndroidJson,isAndroidApp,saveJson} from '../../platform/android';
 import {AcousticSceneOptions} from '../../meditation/AcousticControls';
 import {PracticeAudioControls} from '../practice/PracticeAudioControls';
 import {hormesisConfig} from '../../session/hormesis';
@@ -30,12 +31,8 @@ export function Routines({ onStart, onBack, repository = routineRepository, bina
         setImported(`Imported “${routine.name}”.`);
     }
     function exportConfig(row: Routine) {
-        const url = URL.createObjectURL(new Blob([serializeRoutine(row)], { type: 'application/json' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = (row.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'breathward') + '.routine.json';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        const filename = (row.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'breathward') + '.routine.json';
+        return saveJson(filename, serializeRoutine(row));
     }
     function edit(row?: Routine) { let valid = true; try { if (row) validateRoutine(row); } catch { valid = false; } setDraft(row ? valid ? structuredClone(row) : repairDraft(row) : { ...repairDraft({}), stages: [newBlock()],foundation:warmFoundation(preferences) }); setRepair(!valid); setError(''); }
     function replace(index: number, block: RoutineStage) { if (draft) setDraft({ ...draft, stages: draft.stages.map((existing, i) => i === index ? block : existing) }); }
@@ -89,11 +86,17 @@ export function Routines({ onStart, onBack, repository = routineRepository, bina
             <button className="primary" disabled={busy} onClick={() => edit()}>Create routine</button>
             <details>
                 <summary>Import a routine file</summary>
-                <label>Choose a Breathward routine <input type="file" accept=".json,application/json" disabled={busy} onChange={event => {
+                {isAndroidApp ? <button type="button" disabled={busy} onClick={() => {
+                    setImported('');
+                    void action(async () => {
+                        const file = await chooseAndroidJson();
+                        if (file) await importFile(file);
+                    }, 'Could not import the routine.');
+                }}>Choose a Breathward routine</button> : <label>Choose a Breathward routine <input type="file" accept=".json,application/json" disabled={busy} onChange={event => {
                     const file = event.currentTarget.files?.[0];
                     event.currentTarget.value = '';
                     if (file) { setImported(''); void action(() => importFile(file), 'Could not import the routine.'); }
-                }}/></label>
+                }}/></label>}
                 <p>Imported routines are saved as copies. Any sound set to use defaults follows this device’s settings.</p>
             </details>
             {imported && <p role="status">{imported}</p>}

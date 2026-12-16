@@ -83,7 +83,7 @@ export async function preloadAuthoredMix(context: AudioContext, score: AuthoredS
             elderPayload = payload;
             expected = keys;
         }, local && {
-            read: file => local.readInstalledElder(collection, file),
+            read: file => local.readInstalledElder(collection, file, loading.signal),
             unavailable: (file, corrupt) => local.markElderUnavailable(collection, file, corrupt),
         });
     })().catch(() => {}) : undefined;

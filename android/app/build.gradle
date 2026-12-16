@@ -1,0 +1,70 @@
+apply plugin: 'com.android.application'
+
+def uploadKey = providers.environmentVariable('BBW_ANDROID_STORE_FILE').orNull
+def uploadStorePassword = providers.environmentVariable('BBW_ANDROID_STORE_PASSWORD').orNull
+def uploadAlias = providers.environmentVariable('BBW_ANDROID_KEY_ALIAS').orNull
+def uploadKeyPassword = providers.environmentVariable('BBW_ANDROID_KEY_PASSWORD').orNull
+if ([uploadKey, uploadStorePassword, uploadAlias, uploadKeyPassword].any { it } &&
+        ![uploadKey, uploadStorePassword, uploadAlias, uploadKeyPassword].every { it }) {
+    throw new GradleException('Provide all four Android upload signing values together.')
+}
+
+android {
+    buildToolsVersion '36.0.0'
+    namespace = "com.breathward.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.breathward.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode providers.gradleProperty('breathwardVersionCode').getOrElse('1').toInteger()
+        versionName "2.1.0"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        if (uploadKey) {
+            ownerUpload {
+                storeFile file(uploadKey)
+                storePassword uploadStorePassword
+                keyAlias uploadAlias
+                keyPassword uploadKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+        release {
+            if (uploadKey) signingConfig signingConfigs.ownerUpload
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'

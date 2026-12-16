@@ -1,3 +1,4 @@
+import {isAndroidApp, publicMediaRoot} from '../../../../platform/android';
 import inventory from 'virtual:elder-offline-inventory';
 import type { Collection } from './independent';
 import type { ElderFile, ResourceGroup } from './resource-contract';
@@ -20,6 +21,7 @@ const marker = (group: ResourceGroup) => url('.verified-' + group);
 const invalidMarker = (group: ResourceGroup) => url('.invalid-' + group);
 const required = (collection: Collection): ResourceGroup[] => ['shared', collection];
 const fileBytes = (group: ResourceGroup) => inventory?.groups[group].reduce((sum, file) => sum + file.bytes, 0) ?? 0;
+export const bundledElder = isAndroidApp && inventory?.bundled === true;
 const possible = () => !!inventory && typeof caches !== 'undefined' && !!globalThis.crypto?.subtle;
 const browserLock = () => typeof navigator !== 'undefined' ? navigator.locks : undefined;
 const listeners = new Set<() => void>();
@@ -27,10 +29,10 @@ let installation: { collection: Collection; controller: AbortController; downloa
 let activeUses = 0;
 let writing = false;
 let reads = 0;
-const initial = { status: 'checking', downloaded: 0 } as const;
+const initial = { status: bundledElder ? 'ready' : 'checking', downloaded: 0 } as const;
 let snapshot: Record<Collection, CollectionResource> = {
-    'focus-practice': { ...initial, bytes: fileBytes('shared') + fileBytes('focus-practice') },
-    'living-substrate': { ...initial, bytes: fileBytes('shared') + fileBytes('living-substrate') },
+    'focus-practice': { ...initial, bytes: bundledElder ? 0 : fileBytes('shared') + fileBytes('focus-practice') },
+    'living-substrate': { ...initial, bytes: bundledElder ? 0 : fileBytes('shared') + fileBytes('living-substrate') },
 };
 const details: Partial<Record<Collection, string>> = {};
 
@@ -44,7 +46,7 @@ export const subscribeElderResources = (listener: () => void) => {
     listeners.add(listener);
     return () => { listeners.delete(listener); };
 };
-export const canRemoveElderResources = () => !!browserLock();
+export const canRemoveElderResources = () => !bundledElder && (isAndroidApp || !!browserLock());
 
 async function inspect(group: ResourceGroup) {
     if (!await caches.has(cacheName(group))) return { status: 'available', missingBytes: fileBytes(group) } as const;
@@ -58,12 +60,13 @@ async function inspect(group: ResourceGroup) {
 }
 
 export async function refreshElderResources() {
+    if (bundledElder) return;
     const version = ++reads;
     try {
         if (!possible()) throw new Error('This browser cannot verify offline audio.');
         const [common, focus, living] = await Promise.all([inspect('shared'), inspect('focus-practice'), inspect('living-substrate')]);
         const statuses = [focus, living];
-        const controller = navigator.serviceWorker?.controller;
+        const controller = isAndroidApp || !!navigator.serviceWorker?.controller;
         const next = { ...snapshot };
         for (const [index, collection] of collections.entries()) {
             const local = statuses[index];
@@ -110,7 +113,8 @@ async function fill(group: ResourceGroup, signal: AbortSignal, progress: (bytes:
                 try { await verifiedFile(cached, file); continue; }
                 catch { await store.delete(path); }
             }
-            const remote = await fetch(path, { signal, cache: 'no-store', redirect: 'error' });
+            const requestUrl = isAndroidApp ? new URL(inventory!.folder + file.file, publicMediaRoot).href : path;
+            const remote = await fetch(requestUrl, { signal, cache: 'no-store', redirect: 'error', credentials: isAndroidApp ? 'omit' : 'same-origin' });
             const data = await verifiedFile(remote, file);
             signal.throwIfAborted();
             await store.put(path, new Response(data, { headers: { 'Content-Type': file.file.endsWith('.flac') ? 'audio/flac' : 'application/json' } }));
@@ -138,7 +142,7 @@ async function writeResources(operation: () => Promise<void>) {
 }
 
 export async function downloadElderCollection(collection: Collection) {
-    if (!possible() || installation) return;
+    if (bundledElder || !possible() || installation) return;
     const request = { collection, controller: new AbortController(), downloaded: 0, bytes: snapshot[collection].bytes };
     installation = request;
     delete details[collection];
@@ -181,6 +185,10 @@ export async function removeElderCollection(collection: Collection) {
 }
 
 export async function holdElderCollection(collection: Collection, signal: AbortSignal) {
+    if (bundledElder) {
+        signal.throwIfAborted();
+        return () => {};
+    }
     if (!possible() || writing) throw new Error('Finish the collection download before starting.');
     async function ready() {
         const statuses = await Promise.all(required(collection).map(inspect));
@@ -191,8 +199,10 @@ export async function holdElderCollection(collection: Collection, signal: AbortS
     const locks = browserLock();
     if (!locks) {
         await ready();
+        if (writing) throw new Error('Finish the collection download before starting.');
         activeUses++;
-        return () => { activeUses--; };
+        let released = false;
+        return () => { if (!released) { released = true; activeUses--; } };
     }
     return new Promise<() => void>((resolve, reject) => {
         const held = locks.request(lockName, { mode: 'shared', ifAvailable: true }, async lock => {
@@ -206,9 +216,11 @@ export async function holdElderCollection(collection: Collection, signal: AbortS
     });
 }
 
-export async function readInstalledElder(collection: Collection, file: string) {
+export async function readInstalledElder(collection: Collection, file: string, signal: AbortSignal) {
     const group = inventory?.groups.shared.some(entry => entry.file === file) ? 'shared' : collection;
     if (!inventory?.groups[group].some(entry => entry.file === file)) return;
+    // Capacitor serves the installed, build-verified file at the app's local origin.
+    if (bundledElder) return fetch(url(file), { signal, cache: 'no-store', redirect: 'error' }).catch(() => undefined);
     if (!await caches.has(cacheName(group))) return;
     const store = await caches.open(cacheName(group));
     return store.match(url(file));
@@ -216,6 +228,13 @@ export async function readInstalledElder(collection: Collection, file: string) {
 
 export async function markElderUnavailable(collection: Collection, file: string, corrupt: boolean) {
     const group = inventory?.groups.shared.some(entry => entry.file === file) ? 'shared' : collection;
+    if (bundledElder) {
+        const state: CollectionResource = { status: 'invalid', bytes: 0, downloaded: 0,
+            detail: 'A recording could not be read. Reopen Breathward or check for an app update.' };
+        publish(group === 'shared' ? { 'focus-practice': state, 'living-substrate': state }
+            : { ...snapshot, [collection]: state });
+        return;
+    }
     if (!inventory || !await caches.has(cacheName(group))) return;
     const store = await caches.open(cacheName(group));
     await store.delete(marker(group));

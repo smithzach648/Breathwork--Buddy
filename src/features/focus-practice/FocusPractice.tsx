@@ -18,7 +18,7 @@ import { readArrivalPreference, writeArrivalPreference } from './arrival-prefere
 import { readElderVoice, saveElderVoice } from './elder-preference';
 import { livingContent, livingEntries, type LivingEntry } from '../living-substrate/catalog';
 import { integratedApplicationAvailable } from '../../audio/acoustic/r21/feature';
-import { getElderResources, subscribeElderResources } from '../../audio/acoustic/r21/authored/offline-resources';
+import { bundledElder, getElderResources, subscribeElderResources } from '../../audio/acoustic/r21/authored/offline-resources';
 import { ResourceControls } from './CollectionResources';
 import { readAuthoredSetup, rememberAuthoredSetup, setupFromHistory } from './setup-preference';
 
@@ -65,6 +65,7 @@ export function FocusPractice({ runtime, state, blocked, master, productCollecti
         new URLSearchParams(location.search).get('collection') === 'living-substrate' ? 'living-substrate' : 'focus-practice'));
     const living = collection === 'living-substrate';
     const journeys = living ? livingEntries : discoverFocus(localFocusFlags);
+    const CollectionHeading = productCollection ? 'h1' : 'h2';
     function chooseCollection(next: Collection) {
         setCollection(next);
         const url = new URL(location.href);
@@ -84,7 +85,7 @@ export function FocusPractice({ runtime, state, blocked, master, productCollecti
                 aria-pressed={id === collection} disabled={blocked || authoredActive(state)}
                 onClick={() => chooseCollection(id)}>{collectionTitle[id]}</button>)}
         </nav>}
-        <h2 id="focus-practice-title" ref={heading} tabIndex={elderCombinedPreview ? -1 : undefined}>{collectionTitle[collection]}</h2>
+        <CollectionHeading id="focus-practice-title" ref={heading} tabIndex={elderCombinedPreview ? -1 : undefined}>{collectionTitle[collection]}</CollectionHeading>
         {living ? <><p>{livingContent.intro}</p><details><summary>About the Lattice and this practice</summary>
             <p>{livingContent.orientation}</p><p>{livingContent.practice}</p><p>{livingContent.registers}</p>
             <dl>{Object.entries(livingContent.terms).map(([term, meaning]) => <div key={term}><dt><strong>{term}</strong></dt><dd>{meaning}</dd></div>)}</dl>
@@ -292,7 +293,7 @@ function FocusJourney({ entry, runtime, state, blocked, collection, master, onBa
             <ResourceControls collection={collection}/>
             {usesBreathHold(breath) && <label><input type="checkbox" checked={setup.breathHoldOptIn}
                 onChange={e => setSetup({ ...setup, breathHoldOptIn: e.currentTarget.checked })} /> I choose a gentle optional breath hold.</label>}
-            {needsNarration && resources[collection].status !== 'ready' && <p className="muted">Download this collection to start with narration.</p>}
+            {needsNarration && resources[collection].status !== 'ready' && !bundledElder && <p className="muted">Download this collection to start with narration.</p>}
             <button className="primary" disabled={!canLaunch} onClick={start}>Start {title}</button>
             <CanonicalAudio journey={entry.id}/>
         </>}

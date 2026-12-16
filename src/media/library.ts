@@ -1,5 +1,6 @@
 import { database, type BuddyDatabase } from '../storage/database';
 import { assetUrl, resolveAsset } from '../audio/catalog';
+import { isAndroidApp } from '../platform/android';
 
 export interface LocalMediaRecord {
     id: string;
@@ -65,7 +66,7 @@ export class MediaLibrary {
         const saved = await this.get(builtin ? offlineId(id) : id);
         if (saved) return { url: URL.createObjectURL(saved.blob), owned: true, name: saved.displayName };
         if (builtin) {
-            if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error(`${builtin.name} is unavailable offline. Save an offline copy when connected.`);
+            if (!isAndroidApp && typeof navigator !== 'undefined' && !navigator.onLine) throw new Error(`${builtin.name} is unavailable offline. Save an offline copy when connected.`);
             return { url: assetUrl(resolveAsset(id)!), owned: false, name: builtin.name };
         }
         throw new Error('That local audio is no longer available. Select another source.');
