@@ -165,11 +165,14 @@ export class DeterministicSessionEngine {
     pauseMeditation() {
         this.reconcile();
         const {sessionId,stageId,stage}=this.state;
-        if(this.state.status!=='running'||stage?.phase!=='meditation'||this.pausedAt!==undefined)return;
+        const config=this.state.snapshot?.config;
+        const reset=config?.kind==='routine' && config.routine.id==='quick-reset';
+        if(this.state.status!=='running'||!stage||(!reset && stage.phase!=='meditation')||this.pausedAt!==undefined)return;
         const now=this.clock.now();
         this.pausedAt=now;
         this.cancelWakeup?.();this.cancelWakeup=undefined;
-        this.sound(()=>this.audio.pauseMeditation?.({sessionId:sessionId!,stageId:stageId!,stage,start:this.stageStart,deadline:this.deadline}));
+        if(stage.phase!=='meditation') this.sound(()=>this.audio.cancelStage(stageId!));
+        else this.sound(()=>this.audio.pauseMeditation?.({sessionId:sessionId!,stageId:stageId!,stage,start:this.stageStart,deadline:this.deadline}));
         this.state={...this.state,meditationPaused:true};
         this.publish(now);
     }
@@ -178,7 +181,7 @@ export class DeterministicSessionEngine {
         const now=this.clock.now(),delay=now-this.pausedAt;
         this.pausedAt=undefined;this.pausedDurationMs+=delay;
         this.startTime+=delay;this.stageStart+=delay;this.deadline+=delay;
-        this.sound(()=>this.audio.resumeMeditation?.(delay));
+        if(this.state.stage?.phase==='meditation') this.sound(()=>this.audio.resumeMeditation?.(delay));
         this.state={...this.state,meditationPaused:false};
         this.publish(now);
         this.enterAudio(true);this.arm();

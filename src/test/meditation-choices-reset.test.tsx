@@ -39,25 +39,25 @@ it('uses natural breathing and quiet Focus 10 when two strong feelings are selec
     fireEvent.click(screen.getByRole('button', { name: 'Angry' }));
     fireEvent.change(screen.getByRole('combobox', { name: 'How strong is it right now?' }), { target: { value: '8' } });
     fireEvent.click(screen.getByRole('button', { name: 'See my reset' }));
-    expect(screen.getByText(/Breathe at your own pace/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Breathing practice')).toHaveValue('natural');
     expect(screen.queryByLabelText('Guide my breathing')).not.toBeInTheDocument();
     expect(screen.getByLabelText(/Focus 10/)).toBeChecked();
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Start reset' })); });
     const config = start.mock.lastCall?.[0];
     if (!config) throw new Error('Expected a reset to start');
     expect(JSON.stringify(config)).not.toMatch(/anxious|angry|intensity/);
-    expect(compileStages(config).map(stage => stage.phase)).toEqual(['natural-settling', 'block-transition', 'meditation']);
+    expect(compileStages(config).map(stage => stage.phase)).toEqual(['natural-settling', 'block-transition', 'natural-settling', 'block-transition', 'natural-settling', 'block-transition', 'meditation']);
     expect(resolveEnvironment(config, prefs).blocks.rest?.acoustic).toMatchObject({ scene: 'r21-10' });
 });
 
-it('offers a hold-free option for a lighter urge and allows skipping pacing and the soundscape', () => {
+it('offers a hold-free option for a lighter urge and supports silent breath counting', () => {
     const prefs = defaultPreferences();
     const plan = resetPlan(['craving'], 4);
-    const paced = resetPractice(plan, prefs, true, true);
-    expect(compileStages(paced).filter(stage => stage.phase === 'inhale' || stage.phase === 'exhale')).toHaveLength(10);
+    const paced = resetPractice(plan, prefs, plan.breath, true);
+    expect(compileStages(paced).filter(stage => stage.phase === 'inhale' || stage.phase === 'exhale')).toHaveLength(42);
     expect(compileStages(paced).some(stage => stage.phase.startsWith('hold'))).toBe(false);
     expect(resolveEnvironment(paced, prefs).blocks.rest?.acoustic).toMatchObject({ scene: 'r21-12' });
-    const quiet = resetPractice(plan, prefs, false, false);
+    const quiet = resetPractice(plan, prefs, 'natural', false);
     expect(compileStages(quiet)[0].phase).toBe('natural-settling');
     expect(resolveEnvironment(quiet, prefs).blocks.rest).toMatchObject({ source: 'none', texture: 'off', opening: 'off', closing: 'off' });
     expect(resetPlan([], undefined).breath).toBe('natural');
