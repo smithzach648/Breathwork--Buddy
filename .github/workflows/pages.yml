@@ -1,0 +1,34 @@
+# Exposes the manual workflow picker without enabling deployment from main.
+# Select breathwork-buddy-2 in that picker to use its verified Pages workflow.
+name: Publish Breathward (select breathwork-buddy-2)
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Deploy an approved sealed archive to public Pages
+        type: boolean
+        required: true
+        default: false
+      asset_id:
+        description: GitHub Release asset ID of the sealed archive
+        type: string
+        required: false
+      archive_sha256:
+        description: SHA-256 of the exact approved archive
+        type: string
+        required: false
+      variant:
+        description: Full release or captured public rollback
+        type: choice
+        options: [full, rollback]
+        default: full
+
+permissions: {}
+
+jobs:
+  show-release-instructions:
+    runs-on: ubuntu-latest
+    steps:
+      - name: This copy never deploys
+        run: echo 'Select the breathwork-buddy-2 branch in Run workflow to deploy an approved release.'
