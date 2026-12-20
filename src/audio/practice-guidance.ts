@@ -38,6 +38,7 @@ export function practiceStageCues({stage,start,deadline}:StageAudio):AudioCue[]{
  else if(stage.phase==='round-announcement')add(stage.round===stage.totalRounds&&stage.totalRounds>1?'finalRound':stage.round===2?'round2':'round1');
  else if(stage.phase==='pre-retention-exhale')add('fullExhale');
  else if(stage.phase==='retention'){
+  if(stage.optionalHold){add('round-limit-'+stage.durationMs/1000);return cues;}
   add(stage.practiceNarration?.mode==='brief'?BRIEF_HOLD:stage.durationMs===90000?'hold90':'hold60');
   if(stage.holdGuidance&&stage.practiceNarration?.mode!=='brief')add('practice.hold.soften.1',start+20000,Math.min(start+42000,deadline-5000));
   ['five','four','three','two','one'].forEach((name,i)=>add(name,deadline-(5-i)*1000,deadline-(4-i)*1000));

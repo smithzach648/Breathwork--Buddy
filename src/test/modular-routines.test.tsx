@@ -91,7 +91,7 @@ describe('independent round and settling boundaries', () => {
             expect(stages.reduce((n,s)=>n+s.durationMs,0)).toBe((2*cycles*intervalSeconds+4-intervalSeconds+retentionSeconds+28)*1000);
         }
     });
-    it.each([['cycles',0],['cycles',25],['intervalSeconds',1],['intervalSeconds',4],['retentionSeconds',0],['retentionSeconds',120],['retentionSeconds','90'],['presetId','hormesis-60']])('rejects round %s=%s', (field,value) => {
+    it.each([['cycles',0],['cycles',25],['intervalSeconds',0],['intervalSeconds',5],['retentionSeconds',0],['retentionSeconds',121],['retentionSeconds','90'],['presetId','hormesis-60']])('rejects round %s=%s', (field,value) => {
         const block = { ...round(), [field]:value } as any; expect(()=>validateRoutine(routine([block]))).toThrow(); expect(()=>compileStages(block)).toThrow();
     });
     it.each([30,120,600])('settles for %s seconds with no cues or holds', seconds => {
@@ -207,7 +207,7 @@ describe('additive storage, repair and editor', () => {
         fireEvent.change(screen.getByLabelText('Block 5 meditation minutes'),{target:{value:'30'}}); fireEvent.click(screen.getByRole('button',{name:'Move block 4 up'})); fireEvent.click(screen.getByRole('button',{name:'Move block 3 down'}));
         fireEvent.click(screen.getByRole('button',{name:'Save routine'})); await screen.findByRole('button',{name:'Start Deep Exploration'});
         const rows=await repo.list(); expect(rows).toHaveLength(1); expect(rows[0].stages.map(b=>b.kind)).toEqual(['custom-pattern','custom-pattern','hormesis-round','settling','meditation']); expect(rows[0].stages[1]).toMatchObject({holdInSeconds:7,exhaleSeconds:8,cycles:2,holdOutSeconds:0});
-        expect(rows[0].stages[2]).toMatchObject({cycles:20,intervalSeconds:2,retentionSeconds:90}); expect(rows[0].stages[3]).toMatchObject({durationSeconds:120}); expect(new Set(rows[0].stages.map(b=>b.id)).size).toBe(5);
+        expect(rows[0].stages[2]).toMatchObject({cycles:20,intervalSeconds:4,retentionSeconds:60}); expect(rows[0].stages[3]).toMatchObject({durationSeconds:120}); expect(new Set(rows[0].stages.map(b=>b.id)).size).toBe(5);
         fireEvent.click(screen.getByRole('button',{name:'Start Deep Exploration'})); expect(start).toHaveBeenCalledWith(rows[0].id); await db.delete();
     });
     it('shows invalid custom values in context and preserves the editable draft', async () => {

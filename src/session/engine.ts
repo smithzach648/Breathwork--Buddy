@@ -76,7 +76,7 @@ export class DeterministicSessionEngine {
     }
     private publish(now: number) {
         const stage = this.state.snapshot!.stages[this.index];
-        this.state = Object.freeze({ ...this.state, stageId: this.stageToken(), stage, stageStart: this.stageStart, deadline: this.deadline, remainingMs: Math.max(0, this.deadline - now), elapsedMs: Math.max(0, now - this.startTime), stagesCompleted: this.stagesCompleted, roundsCompleted: this.roundsCompleted, releaseAvailable: stage.phase === 'retention' });
+        this.state = Object.freeze({ ...this.state, stageId: this.stageToken(), stage, stageStart: this.stageStart, deadline: this.deadline, remainingMs: Math.max(0, this.deadline - now), elapsedMs: Math.max(0, now - this.startTime), stagesCompleted: this.stagesCompleted, roundsCompleted: this.roundsCompleted, releaseAvailable: stage.phase === 'retention' || stage.phase === 'recovery-hold' && stage.blockKind==='hormesis-round' });
         this.notify();
     }
     private enterAudio(resuming = false) {

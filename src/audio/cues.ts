@@ -35,13 +35,15 @@ export function stageCues(scope: StageAudio): AudioCue[] {
         breath('breath.out4');
     }
     else if (stage.phase === 'retention') {
+        if(stage.optionalHold){voice('practice.voice.round-limit-'+stage.durationMs/1000+'.1');return cues;}
         voice(stage.durationMs === 90000 ? 'voice.hold90' : 'voice.hold60');
         ['five', 'four', 'three', 'two', 'one'].forEach((word, index) => voice(`voice.${word}`, deadline - (5 - index) * 1000, deadline - (4 - index) * 1000));
     }
     else if (stage.phase === 'recovery-inhale') {
         // The sentence is ~5 s: allow only its final word to finish in the quiet hold.
         // Breath/hold deadlines remain 4/15 s; Stop/hide/restart still cancel everything.
-        cues.push({ id: 'voice.recoveryInhaleHold15', at: start, until: start + voiceDurations['voice.recoveryInhaleHold15'] * 1000, breath: false, continuesInto: 'recovery-hold' });
+        if(stage.blockKind==='power-round')voice('practice.voice.recoveryInhale.1');
+        else cues.push({ id: 'voice.recoveryInhaleHold15', at: start, until: start + voiceDurations['voice.recoveryInhaleHold15'] * 1000, breath: false, continuesInto: 'recovery-hold' });
         breath('breath.in4');
     }
     else if (stage.phase === 'recovery-exhale') {

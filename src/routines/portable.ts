@@ -12,6 +12,7 @@ const stageFields = {
     'custom-pattern': ['inhaleSeconds','holdInSeconds','exhaleSeconds','holdOutSeconds','cycles'],
     hormesis: ['protocolVersion','intervalSeconds','cycles','retentions','recoveryHoldSeconds'],
     'hormesis-round': ['intervalSeconds','cycles','retentionSeconds'],
+    'power-round': ['intervalSeconds','cycles','retentionSeconds'],
     settling: ['durationSeconds'],
     meditation: ['durationSeconds','audioPolicy','directStart'],
 } as const;

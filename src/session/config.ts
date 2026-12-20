@@ -42,9 +42,15 @@ export type ExerciseConfig = {
 } | {
     kind: 'hormesis-round';
     presetId: 'hormesis-round';
-    intervalSeconds: 2 | 3;
+    intervalSeconds: 1 | 2 | 3 | 4;
     cycles: 20 | 30 | 40;
-    retentionSeconds: 60 | 90;
+    retentionSeconds: 60 | 90 | 120;
+} | {
+    kind: 'power-round';
+    presetId: 'power-round';
+    intervalSeconds: 1 | 2 | 3 | 4;
+    cycles: 15 | 20;
+    retentionSeconds: 30 | 45 | 60;
 } | {
     kind: 'settling';
     presetId: 'settling';
@@ -57,6 +63,7 @@ export interface PlannedStage {
     readonly practiceNarration?:PracticeNarrationChoice;
     readonly guidanceProfile?:typeof PRACTICE_GUIDANCE_VERSION;
     readonly holdGuidance?:boolean;
+    readonly optionalHold?:'after-inhale'|'after-exhale';
     readonly introClipId?:string;
     readonly finalBreath?:boolean;
     readonly finalBreathSignal?:'hormesis-last.1';
@@ -108,7 +115,11 @@ export function validateConfig(config: PracticeConfig) {
         return;
     }
     if (config.kind === 'hormesis-round') {
-        if (config.presetId !== 'hormesis-round' || ![2, 3].includes(config.intervalSeconds) || ![20, 30, 40].includes(config.cycles) || ![60, 90].includes(config.retentionSeconds)) throw new Error('Choose 20, 30 or 40 breaths, 2 or 3 seconds each, and a 60 or 90 second retention target.');
+        if (config.presetId !== 'hormesis-round' || ![1, 2, 3, 4].includes(config.intervalSeconds) || ![20, 30, 40].includes(config.cycles) || ![60, 90, 120].includes(config.retentionSeconds)) throw new Error('Choose 20, 30 or 40 breaths, 1–4 seconds per phase, and a 60, 90 or 120 second optional hold limit.');
+        return;
+    }
+    if (config.kind === 'power-round') {
+        if (config.presetId !== 'power-round' || ![1, 2, 3, 4].includes(config.intervalSeconds) || ![15, 20].includes(config.cycles) || ![30, 45, 60].includes(config.retentionSeconds)) throw new Error('Choose 15 or 20 full cycles, 1–4 seconds per phase, and a 30, 45 or 60 second optional hold limit.');
         return;
     }
     if (config.kind === 'settling') {
@@ -174,7 +185,8 @@ export function compileStages(config: PracticeConfig): PlannedStage[] {
     if (config.kind === 'custom-pattern') return [...stages, ...patternedStages(customSeconds(config), customDuration(config))];
     if (config.kind === 'settling') return [...stages, { phase: 'natural-settling', label: 'Breathe naturally / settle', durationMs: config.durationSeconds * 1000, round: 0, totalRounds: 0, cycle: 0, totalCycles: 0 }];
     if (config.kind === 'meditation') return [...stages, { phase: 'meditation', label: 'Meditation', durationMs: config.durationSeconds * 1000, round: 0, totalRounds: 0, cycle: 0, totalCycles: 0, meditationPolicy: config.audioPolicy }];
-    if (config.kind === 'hormesis-round') return [...stages, ...compileHormesisRound(config.intervalSeconds, config.cycles, config.retentionSeconds, 1, 1, false)];
+    if (config.kind === 'hormesis-round') return [...stages, ...compileHormesisRound(config.intervalSeconds, config.cycles, config.retentionSeconds, 1, 1, false).map(stage => stage.phase==='retention' ? {...stage, label:'Optional hold after exhale', optionalHold:'after-exhale' as const} : stage)];
+    if (config.kind === 'power-round') return [...stages, ...compilePowerRound(config)];
     config.retentions.forEach((retention, index) => {
         stages.push(...compileHormesisRound(config.intervalSeconds, config.cycles, retention, index + 1, config.retentions.length, true,config.protocolVersion===HORMESIS_VERSION));
     });
@@ -187,7 +199,7 @@ export function customDuration(config: Extract<ExerciseConfig, { kind: 'custom-p
     return customSeconds(config).reduce((sum, n) => sum + n, 0) * config.cycles;
 }
 /** Shared timing for legacy three-round prescriptions and independent rounds. */
-function compileHormesisRound(interval: 2 | 3 | 4, cycles: number, retention: number, round: number, totalRounds: number, announce: boolean,modern=false): PlannedStage[] {
+function compileHormesisRound(interval: 1 | 2 | 3 | 4, cycles: number, retention: number, round: number, totalRounds: number, announce: boolean,modern=false): PlannedStage[] {
     const stages: PlannedStage[] = [];
     const add = (phase: Phase, seconds: number, cycle: number) => stages.push({ phase, label: labels[phase], durationMs: seconds * 1000, round, totalRounds, cycle, totalCycles: cycles });
     if (announce) stages.push({ phase: 'round-announcement', label: round === totalRounds ? 'Final round' : `Round ${round}`, durationMs: roundAnnouncementMs[round - 1], round, totalRounds, cycle: 0, totalCycles: cycles });
@@ -204,6 +216,18 @@ function compileHormesisRound(interval: 2 | 3 | 4, cycles: number, retention: nu
     add('recovery-exhale', 6, cycles);
     add('round-settle', 3, cycles);
     return stages;
+}
+function compilePowerRound(config:Extract<ExerciseConfig,{kind:'power-round'}>):PlannedStage[] {
+    const {intervalSeconds: interval, cycles, retentionSeconds} = config;
+    const timed = (phase:Phase,label:string,durationMs:number):PlannedStage =>
+        ({phase,label,durationMs,round:1,totalRounds:1,cycle:cycles,totalCycles:cycles});
+    return [
+        ...patternedStages([interval,0,interval,0],interval*2*cycles),
+        timed('recovery-inhale','Final easy inhale',4000),
+        {...timed('retention','Optional hold after inhale',retentionSeconds*1000),optionalHold:'after-inhale'},
+        timed('recovery-exhale','Exhale gently',6000),
+        timed('round-settle','Breathe naturally',15000),
+    ];
 }
 export function deepFreeze<T>(value: T): T {
     if (value && typeof value === 'object' && !Object.isFrozen(value)) {

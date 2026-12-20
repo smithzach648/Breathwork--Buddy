@@ -78,7 +78,7 @@ export function resolveEnvironment(config: PracticeConfig, p: Preferences): Froz
         validateRecipe(recipe); blocks[key] = recipe;
     }
     const selected=config.kind==='meditation-journey'?undefined:config.kind==='routine'?routine?.practiceAudio:config.practiceAudio;
-    const hasHormesis=config.kind==='hormesis'||config.kind==='hormesis-round'||routine?.stages.some(b=>b.kind==='hormesis'||b.kind==='hormesis-round');
+    const hasHormesis=config.kind==='hormesis'||config.kind==='hormesis-round'||routine?.stages.some(b=>b.kind==='hormesis'||b.kind==='hormesis-round'||b.kind==='power-round');
     const practice=selected&&!hasHormesis?{...selected,timing:'entire' as const}:selected;
     return {version:1,...(practice?{practice:structuredClone(practice)}:{}),...(routine?.foundation?{foundation:structuredClone(routine.foundation)}:{}),blocks,legacyBackground:structuredClone(p.background),legacyMusicLevel:p.volumes.ambience};
 }

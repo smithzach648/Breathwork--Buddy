@@ -157,7 +157,23 @@ export class PracticeRuntime {
         if(session.stage?.phase==='meditation')this.engine.pauseMeditation();
         else this.engine.stop();
     }
-    visibilityChanged(visible: boolean) { if (!visible) { this.audio.interruptIntegratedPreview?.(); this.stopNoisePreview(); } if (!visible && this.state.starting) this.cancelStart(); this.media(()=>this.noise?.visibilityChanged(visible));this.media(()=>this.binaural?.visibilityChanged(visible)); this.audio.resynchronize(); this.engine.setVisible(visible); this.media(() => this.background?.visibilityChanged(visible)); this.wake.visibilityChanged(); }
+    visibilityChanged(visible: boolean) {
+        if (!visible) {
+            this.audio.interruptIntegratedPreview?.();
+            this.stopNoisePreview();
+            if (this.state.starting) this.cancelStart();
+        }
+        this.media(() => this.noise?.visibilityChanged(visible));
+        this.media(() => this.binaural?.visibilityChanged(visible));
+        this.audio.resynchronize();
+        this.engine.setVisible(visible);
+        // A hidden browser cannot reliably guide the user into or out of an optional hold.
+        const session = this.engine.getState();
+        if (!visible && session.status === 'running' && session.stage?.phase !== 'meditation' &&
+            session.snapshot?.stages.some(stage => stage.optionalHold)) this.engine.stop();
+        this.media(() => this.background?.visibilityChanged(visible));
+        this.wake.visibilityChanged();
+    }
     stopNoisePreview() { this.audio.stopIntegratedPreview?.(true);++this.previewGeneration;this.audio.stopPracticeTonePreview?.();this.audio.stopNarrationPreview?.();this.audio.stopAcousticPreview?.();this.audio.stopSignalPreview?.();if(this.previewTimer)clearTimeout(this.previewTimer);this.previewTimer=undefined;this.media(()=>this.noise?.stopPreview());this.media(()=>this.binaural?.stopPreview());this.media(()=>{if(this.background?.getState().preview)this.background.stop();});this.media(()=>this.noise?.setPreferences(this.preferences));this.media(()=>this.binaural?.setPreferences(this.preferences));this.media(()=>this.background?.setPreferences(this.preferences)); }
     startIntegratedPreview(programId: string) {
         const preview = this.state.audio.integratedPreview;
