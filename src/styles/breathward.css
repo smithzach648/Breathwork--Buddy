@@ -62,3 +62,8 @@ input,select,textarea{max-width:100%;min-width:0}fieldset{min-width:0;max-width:
 .meditation-choices .meditation-time { white-space: nowrap; font-size: .9rem; font-variant-numeric: tabular-nums; }
 .meditation-choices .meditation-time span { margin-left: .5rem; }
 .meditation-choices .path-copy { min-width: 0; overflow-wrap: anywhere; }
+
+.begin-card { border: 1px solid var(--line); border-radius: 26px; background: var(--surface); padding: 24px; margin-bottom: 1rem; box-shadow: var(--shadow); }
+.begin-card h2 { margin: 10px 0; max-width: 18em; }
+.begin-chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 14px 0 0; }
+.begin-button { margin-top: 18px; min-height: 56px; font-size: 1rem; }
