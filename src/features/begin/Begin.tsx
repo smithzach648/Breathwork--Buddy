@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import type { PracticeConfig } from '../../session/config';
 import type { Preferences } from '../../settings/preferences';
-import { recentSessions } from '../../storage/repositories';
+import { beginSessions } from '../../storage/repositories';
 import {
-    beginCandidateId, beginConfig, beginDurations, beginIntentions, dealBegin,
+    beginConfig, beginDurations, beginIntentions, dealBegin, lastCompletedBeginId,
     type BeginIntention, type BeginMinutes, type DealtPractice,
 } from './picker';
 
@@ -19,16 +19,15 @@ export function Begin({ preferences, disabled, onStart, now, random }: {
     const [minutes, setMinutes] = useState<BeginMinutes>(10);
     const [dealt, setDealt] = useState<DealtPractice>();
     const [starting, setStarting] = useState(false);
+    const [error, setError] = useState('');
     const avoidIds = useRef<string[]>([]);
 
     useEffect(() => {
         let live = true;
-        recentSessions(10).then(rows => {
+        beginSessions().then(rows => {
             if (!live) return;
-            avoidIds.current = rows
-                .map(row => beginCandidateId(row.routineId))
-                .filter((id): id is string => Boolean(id))
-                .slice(0, 1);
+            const last = lastCompletedBeginId(rows);
+            avoidIds.current = last ? [last] : [];
         }).catch(() => { /* Begin must work cold even if history is unavailable. */ });
         return () => { live = false; };
     }, []);
@@ -40,15 +39,22 @@ export function Begin({ preferences, disabled, onStart, now, random }: {
     async function jumpIn() {
         if (!dealt || starting) return;
         setStarting(true);
+        setError('');
         try { await onStart(beginConfig(dealt, preferences)); }
+        catch (failure) {
+            // Same contract as Quick Reset: say what happened, allow retry.
+            setError(failure instanceof Error ? failure.message : 'The practice could not start.');
+        }
         finally { setStarting(false); }
     }
+
+    const silent = preferences.meditation.acousticScene === 'off';
 
     return <section className="begin-card" aria-label="Begin today's practice">
         <p className="eyebrow">BEGIN</p>
         {!dealt ? <>
             <h2>Today's practice will be chosen for you.</h2>
-            <p className="subtext">One tap deals a breathwork and meditation pairing for this time of day. No choosing, no reshuffling — surrender the pick.</p>
+            <p className="subtext">One tap deals breathwork + meditation for this time of day. No reshuffling — surrender the pick.</p>
             <div className="begin-chips" role="group" aria-label="Intention (optional)">
                 {beginIntentions.map(([id, label]) =>
                     <button key={id} className="choice" aria-pressed={intention === id}
@@ -63,15 +69,17 @@ export function Begin({ preferences, disabled, onStart, now, random }: {
                 Begin<Icon name="arrow" size={17} />
             </button>
         </> : <>
-            <h2>{dealt.label}</h2>
+            <h2>{silent ? dealt.label.replace(`${dealt.sceneName} meditation`, 'silent meditation') : dealt.label}</h2>
             <div className="pill-row">
                 <span className="pill">~{dealt.minutes} min</span>
                 <span className="pill">{beginIntentions.find(([id]) => id === dealt.intention)?.[1]}</span>
                 <span className="pill">{dealt.breathCycles} breaths · {dealt.meditationMinutes} min meditation</span>
             </div>
-            <p className="subtext">This is today's practice. Trust the deal — your saved routines are there if you truly need a specific one.</p>
+            <p className="subtext">Trust the deal — saved routines are there if you truly need a specific one.</p>
+            {starting && <p role="status">Getting your practice ready…</p>}
+            {error && <p role="alert">{error}</p>}
             <button className="button primary wide begin-button" disabled={disabled || starting} onClick={() => void jumpIn()}>
-                {starting ? 'Preparing…' : 'Jump in'}<Icon name="arrow" size={17} />
+                {starting ? 'Preparing…' : error ? 'Try again' : 'Jump in'}<Icon name="arrow" size={17} />
             </button>
         </>}
     </section>;

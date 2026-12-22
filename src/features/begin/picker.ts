@@ -56,8 +56,13 @@ interface Candidate {
     intentions: readonly BeginIntention[];
 }
 
+/**
+ * Begin deals only the upgraded r21 environments — Focus 10 · Settle and
+ * Focus 12 · Widen. The legacy landscapes (Threshold/Expansion/Timeless/
+ * Open/Beyond) are left behind here; removing them elsewhere is later work.
+ */
 const sceneNames: Partial<Record<AcousticSceneId, string>> = {
-    threshold: 'Threshold', expansion: 'Expansion', timeless: 'Timeless', open: 'Open', flow: 'Beyond',
+    'r21-10': 'Settle', 'r21-12': 'Widen',
 };
 
 function candidate(pattern: PatternId, scene: AcousticSceneId, intentions: readonly BeginIntention[]): Candidate {
@@ -65,20 +70,14 @@ function candidate(pattern: PatternId, scene: AcousticSceneId, intentions: reado
 }
 
 export const beginCandidates: readonly Candidate[] = [
-    candidate('box', 'threshold', ['focus', 'wake']),
-    candidate('box', 'expansion', ['focus', 'wake']),
-    candidate('box', 'open', ['focus']),
-    candidate('coherent', 'threshold', ['settle', 'focus', 'wake']),
-    candidate('coherent', 'open', ['settle', 'focus']),
-    candidate('coherent', 'expansion', ['wake', 'focus']),
-    candidate('coherent', 'timeless', ['settle', 'let-go']),
-    candidate('calm', 'threshold', ['settle', 'let-go']),
-    candidate('calm', 'open', ['settle', 'let-go', 'focus']),
-    candidate('calm', 'timeless', ['let-go', 'settle']),
-    candidate('calm', 'flow', ['let-go']),
-    candidate('478', 'threshold', ['let-go', 'settle']),
-    candidate('478', 'timeless', ['let-go']),
-    candidate('478', 'flow', ['let-go', 'settle']),
+    candidate('box', 'r21-12', ['focus', 'wake']),
+    candidate('box', 'r21-10', ['focus']),
+    candidate('coherent', 'r21-12', ['wake', 'focus', 'settle']),
+    candidate('coherent', 'r21-10', ['settle', 'focus', 'wake']),
+    candidate('calm', 'r21-10', ['settle', 'let-go', 'focus']),
+    candidate('calm', 'r21-12', ['settle', 'let-go', 'focus']),
+    candidate('478', 'r21-10', ['let-go', 'settle']),
+    candidate('478', 'r21-12', ['let-go']),
 ];
 
 /**
@@ -149,13 +148,36 @@ export function dealBegin(options: {
     };
 }
 
+/**
+ * Candidate id of the most recent *completed* Begin practice in history
+ * rows ordered newest-first. Cancelled practices do not count: surrendering
+ * the pick should not punish a session that never really happened.
+ */
+export function lastCompletedBeginId(
+    rows: readonly { routineId?: string; outcome?: string }[],
+): string | undefined {
+    for (const row of rows) {
+        if (row.outcome !== 'completed') continue;
+        const id = beginCandidateId(row.routineId);
+        if (id) return id;
+    }
+    return undefined;
+}
+
 /** Candidate id encoded in a Begin routine id, for no-repeat history reads. */
 export function beginCandidateId(routineId: string | undefined): string | undefined {
     return routineId?.startsWith('begin-') ? routineId.slice('begin-'.length) : undefined;
 }
 
 export function beginConfig(dealt: DealtPractice, prefs: Preferences): PracticeConfig {
-    const meditation: ExerciseConfig = {
+    // A silent meditation preference (environment Off) is never overridden
+    // by the dealt soundscape.
+    const silent = prefs.meditation.acousticScene === 'off';
+    const meditation: ExerciseConfig = silent ? {
+        kind: 'meditation', presetId: 'meditation',
+        durationSeconds: dealt.meditationMinutes * 60,
+        audioPolicy: 'silent',
+    } : {
         kind: 'meditation', presetId: 'meditation',
         durationSeconds: dealt.meditationMinutes * 60,
         audioPolicy: 'custom',

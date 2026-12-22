@@ -1,9 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Begin } from '../features/begin/Begin';
 import {
     allowedPatterns, beginCandidateId, beginCandidates, beginConfig, dayPart,
-    dealBegin, defaultIntention,
+    dealBegin, defaultIntention, lastCompletedBeginId,
 } from '../features/begin/picker';
 import { createSnapshot } from '../session/config';
 import { defaultPreferences } from '../settings/preferences';
@@ -72,6 +72,49 @@ describe('Begin picker', () => {
         expect(beginCandidateId('quick-reset')).toBeUndefined();
     });
 
+    it('deals only the upgraded Settle and Widen environments, never legacy landscapes', () => {
+        for (const candidate of beginCandidates) {
+            expect(['r21-10', 'r21-12']).toContain(candidate.scene);
+            expect(['Settle', 'Widen']).toContain(candidate.sceneName);
+        }
+        for (const hour of [4, 8, 13, 19, 23]) {
+            for (const random of everyRandom) {
+                const dealt = dealBegin({ at: at(hour), random: () => random });
+                expect(['r21-10', 'r21-12']).toContain(dealt.scene);
+                const config = beginConfig(dealt, defaultPreferences());
+                const meditation = config.kind === 'routine'
+                    ? config.routine.stages.find(stage => stage.kind === 'meditation') : undefined;
+                expect(meditation?.kind === 'meditation' && meditation.sound?.acoustic?.scene).toBe(dealt.scene);
+                expect(meditation?.kind === 'meditation' && meditation.sound?.acoustic?.version)
+                    .toBe('acoustic-environment.2');
+            }
+        }
+    });
+
+    it('respects a silent meditation preference instead of overriding it', () => {
+        const prefs = defaultPreferences();
+        prefs.meditation.acousticScene = 'off';
+        const dealt = dealBegin({ at: at(19), random: () => 0 });
+        const config = beginConfig(dealt, prefs);
+        const meditation = config.kind === 'routine'
+            ? config.routine.stages.find(stage => stage.kind === 'meditation') : undefined;
+        expect(meditation?.kind === 'meditation' && meditation.audioPolicy).toBe('silent');
+        expect(meditation?.kind === 'meditation' && meditation.sound).toBeUndefined();
+    });
+
+    it('no-repeat ignores cancelled practices and finds the last completed Begin', () => {
+        const rows = [
+            { routineId: 'begin-calm-r21-10', outcome: 'cancelled' },
+            { routineId: 'quick-reset', outcome: 'completed' },
+            ...Array.from({ length: 25 }, () => ({ routineId: 'box', outcome: 'completed' })),
+            { routineId: 'begin-box-r21-12', outcome: 'completed' },
+            { routineId: 'begin-coherent-r21-10', outcome: 'completed' },
+        ];
+        expect(lastCompletedBeginId(rows)).toBe('box-r21-12');
+        expect(lastCompletedBeginId([{ routineId: 'begin-calm-r21-10', outcome: 'cancelled' }])).toBeUndefined();
+        expect(lastCompletedBeginId([])).toBeUndefined();
+    });
+
     it('compiles into a breathwork + meditation routine near the chosen duration', () => {
         for (const minutes of [5, 10, 20] as const) {
             const dealt = dealBegin({ at: at(4, 30), minutes, random: () => 0.5 });
@@ -98,6 +141,19 @@ describe('Begin card', () => {
         const config = onStart.mock.calls[0][0];
         expect(config.kind).toBe('routine');
         expect(config.kind === 'routine' && config.routine.id).toMatch(/^begin-/);
+    });
+
+    it('shows a helpful error and allows retry when audio startup fails', async () => {
+        const onStart = vi.fn()
+            .mockRejectedValueOnce(new Error('Audio could not start. Check sound is allowed, then try again.'))
+            .mockResolvedValue(undefined);
+        render(<Begin preferences={defaultPreferences()} onStart={onStart}
+            now={() => at(19)} random={() => 0} />);
+        fireEvent.click(screen.getByRole('button', { name: /^Begin/ }));
+        fireEvent.click(screen.getByRole('button', { name: /Jump in/ }));
+        await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/Audio could not start/));
+        fireEvent.click(screen.getByRole('button', { name: /Try again/ }));
+        await waitFor(() => expect(onStart).toHaveBeenCalledTimes(2));
     });
 
     it('lets intention and duration chips shape the deal without requiring them', () => {

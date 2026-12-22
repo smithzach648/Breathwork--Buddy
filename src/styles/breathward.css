@@ -63,7 +63,11 @@ input,select,textarea{max-width:100%;min-width:0}fieldset{min-width:0;max-width:
 .meditation-choices .meditation-time span { margin-left: .5rem; }
 .meditation-choices .path-copy { min-width: 0; overflow-wrap: anywhere; }
 
-.begin-card { border: 1px solid var(--line); border-radius: 26px; background: var(--surface); padding: 24px; margin-bottom: 1rem; box-shadow: var(--shadow); }
-.begin-card h2 { margin: 10px 0; max-width: 18em; }
-.begin-chips { display: flex; flex-wrap: wrap; gap: 7px; margin: 14px 0 0; }
-.begin-button { margin-top: 18px; min-height: 56px; font-size: 1rem; }
+/* Compact by design: Quick Reset must stay visible below Begin on a phone
+   without scrolling past a large card. */
+.begin-card { border: 1px solid var(--line); border-radius: 20px; background: var(--surface); padding: 14px 16px; margin-bottom: .75rem; box-shadow: var(--shadow); }
+.begin-card h2 { margin: 4px 0 6px; max-width: 18em; font-size: 1.25rem; }
+.begin-card .subtext { margin: 0; }
+.begin-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+.begin-chips .choice { min-height: 38px; padding: .35rem .7rem; }
+.begin-button { margin-top: 12px; min-height: 50px; font-size: 1rem; }
